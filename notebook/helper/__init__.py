@@ -16,9 +16,9 @@ Session logs live in ``../Data`` relative to the notebook folder. Use
 
 from __future__ import annotations
 
-from notebook.helper.adaptive_capacity import AdaptiveCapacity
-from notebook.helper.compressed import CompressedPolicy
-from notebook.helper.config import (
+from .adaptive_capacity import AdaptiveCapacity
+from .compressed import CompressedPolicy
+from .config import (
     BETA_MAX,
     BETA_MIN,
     CHOICE_ACTIONS,
@@ -33,7 +33,7 @@ from notebook.helper.config import (
     _LOG_FLOOR,
     _REWARD_LEARNING_RATE,
 )
-from notebook.helper.fitting import (
+from .fitting import (
     _policy_specs,
     _set_params,
     _state_probs,
@@ -44,19 +44,19 @@ from notebook.helper.fitting import (
     score_nll,
     simulate_trials,
 )
-from notebook.helper.hybrid import Hybrid
-from notebook.helper.loading import (
+from .hybrid import Hybrid
+from .loading import (
     choice_trials_from_sessions,
     load_session,
     load_sessions,
     to_df,
 )
-from notebook.helper.payload import Move, Payload
-from notebook.helper.plotting import plot_model_recovery
-from notebook.helper.policy import Policy
-from notebook.helper.rlwm import RLWM
-from notebook.helper.standard_rl import StandardRL
-from notebook.helper.utils import (
+from .payload import Move, Payload
+from .plotting import plot_model_recovery
+from .policy import Policy
+from .rlwm import RLWM
+from .standard_rl import StandardRL
+from .utils import (
     _clip_beta,
     _clip_params,
     _ln,

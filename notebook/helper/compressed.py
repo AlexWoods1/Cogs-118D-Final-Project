@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from notebook.helper.config import COST_LEARNING_RATE
-from notebook.helper.payload import Move, Payload
-from notebook.helper.policy import Policy
-from notebook.helper.utils import _ln, _sample, _state_index, softmax
+from .config import COST_LEARNING_RATE
+from .payload import Move, Payload
+from .policy import Policy
+from .utils import _ln, _sample, _state_index, softmax
 
 
 @dataclass(eq=False)

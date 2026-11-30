@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from notebook.helper.compressed import CompressedPolicy
-from notebook.helper.config import REWARD_LEARNING_RATE
-from notebook.helper.payload import Payload
-from notebook.helper.utils import _clip_beta
+from .compressed import CompressedPolicy
+from .config import REWARD_LEARNING_RATE
+from .payload import Payload
+from .utils import _clip_beta
 
 
 @dataclass(eq=False)

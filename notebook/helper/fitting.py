@@ -7,15 +7,15 @@ import random
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from notebook.helper.adaptive_capacity import AdaptiveCapacity
-from notebook.helper.config import CHOICE_ACTIONS
-from notebook.helper.hybrid import Hybrid
-from notebook.helper.loading import choice_trials_from_sessions
-from notebook.helper.payload import Move, Payload
-from notebook.helper.policy import Policy
-from notebook.helper.rlwm import RLWM
-from notebook.helper.standard_rl import StandardRL
-from notebook.helper.utils import _clip_params, bic
+from .adaptive_capacity import AdaptiveCapacity
+from .config import CHOICE_ACTIONS
+from .hybrid import Hybrid
+from .loading import choice_trials_from_sessions
+from .payload import Move, Payload
+from .policy import Policy
+from .rlwm import RLWM
+from .standard_rl import StandardRL
+from .utils import _clip_params, bic
 
 
 def _state_probs(

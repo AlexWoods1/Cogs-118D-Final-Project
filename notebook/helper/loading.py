@@ -7,8 +7,8 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, Literal
 
-import notebook.helper.config as _config
-from notebook.helper.config import CHOICE_INDEX, SESSION_META_KEYS
+from . import config as _config
+from .config import CHOICE_INDEX, SESSION_META_KEYS
 
 
 def load_session(path: str | Path) -> dict[str, Any]:

@@ -5,8 +5,8 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 
-from notebook.helper.payload import Move, Payload
-from notebook.helper.utils import _state_index
+from .payload import Move, Payload
+from .utils import _state_index
 
 
 @dataclass(eq=False)

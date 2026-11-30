@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from notebook.helper.compressed import CompressedPolicy
-from notebook.helper.payload import Payload
-from notebook.helper.utils import _clip_beta
+from .compressed import CompressedPolicy
+from .payload import Payload
+from .utils import _clip_beta
 
 
 @dataclass(eq=False)

@@ -9,7 +9,7 @@ import numpy as np
 from scipy.special import softmax as scipy_softmax
 from statsmodels.tools.eval_measures import bic as statsmodels_bic
 
-from notebook.helper.config import BETA_MAX, BETA_MIN, LOG_FLOOR
+from .config import BETA_MAX, BETA_MIN, LOG_FLOOR
 
 
 def softmax(x: list[float]) -> list[float]:
