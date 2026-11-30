@@ -63,7 +63,6 @@ from notebook.helper.utils import (
     _sample,
     _state_index,
     bic,
-    change_in_bic,
     nll,
     softmax,
 )
@@ -99,7 +98,6 @@ __all__ = [
     "_state_index",
     "_state_probs",
     "bic",
-    "change_in_bic",
     "choice_trials_from_sessions",
     "compare_policies",
     "empirical_reward_table",

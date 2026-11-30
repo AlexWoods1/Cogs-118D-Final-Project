@@ -15,7 +15,7 @@ from notebook.helper.payload import Move, Payload
 from notebook.helper.policy import Policy
 from notebook.helper.rlwm import RLWM
 from notebook.helper.standard_rl import StandardRL
-from notebook.helper.utils import _clip_params, bic, change_in_bic
+from notebook.helper.utils import _clip_params, bic
 
 
 def _state_probs(
@@ -319,10 +319,7 @@ def compare_policies(
     with ThreadPoolExecutor(max_workers=min(4, len(names))) as pool:
         rows = list(pool.map(_fit, names))
     frame = pd.DataFrame(rows).sort_values("bic").reset_index(drop=True)
-    best = float(frame["bic"].iloc[0])
-    frame["delta_bic"] = frame["bic"].map(
-        lambda value: change_in_bic(best, float(value))
-    )
+    frame["delta_bic"] = frame["bic"] - float(frame["bic"].iloc[0])
     frame["states"] = ", ".join(labels)
     return frame
 

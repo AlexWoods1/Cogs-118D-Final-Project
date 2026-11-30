@@ -9,7 +9,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 from sklearn.metrics import log_loss
-from sklearn.utils.extmath import softmax as sklearn_softmax
+from scipy.special import softmax as scipy_softmax
+from sklearn.metrics import log_loss
+from statsmodels.tools.eval_measures import bic as statsmodels_bic
 
 from notebook import helper
 from notebook.helper import (
@@ -75,9 +77,9 @@ def test_config_exposes_experiment_constants() -> None:
     assert helper.DATA_DIR == Path(__file__).resolve().parents[1] / "Data"
 
 
-def test_softmax_matches_sklearn_extmath() -> None:
+def test_softmax_matches_scipy_special() -> None:
     scores = [1.0, 2.0, 3.0]
-    expected = sklearn_softmax(np.asarray(scores, dtype=float).reshape(1, -1))[0]
+    expected = scipy_softmax(np.asarray(scores, dtype=float))
     floored = np.maximum(expected, LOG_FLOOR)
     floored /= floored.sum()
     assert softmax(scores) == pytest.approx(floored.tolist())
@@ -90,7 +92,10 @@ def test_nll_matches_sklearn_log_loss() -> None:
         assert nll(probability) == pytest.approx(expected)
 
 
-def test_bic_matches_standard_formula() -> None:
+def test_bic_matches_statsmodels() -> None:
     nll_value, k, n_samples = 3.5, 4, 20
-    expected = 2.0 * nll_value + k * math.log(n_samples)
+    expected = float(statsmodels_bic(-nll_value, n_samples, k))
     assert bic(nll_value, k, n_samples) == pytest.approx(expected)
+    assert bic(nll_value, k, n_samples) == pytest.approx(
+        2.0 * nll_value + k * math.log(n_samples)
+    )

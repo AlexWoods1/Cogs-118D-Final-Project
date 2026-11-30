@@ -28,7 +28,6 @@ from notebook.helper import (
     _state_index,
     _state_probs,
     bic,
-    change_in_bic,
     choice_trials_from_sessions,
     compare_policies,
     empirical_reward_table,
@@ -196,7 +195,6 @@ def test_to_df_rejects_bad_records() -> None:
 
 def test_bic_nll_and_delta() -> None:
     assert bic(1.0, 2, 10) == pytest.approx(2.0 + 2 * math.log(10))
-    assert change_in_bic(10.0, 12.5) == pytest.approx(2.5)
     assert nll(1.0) == pytest.approx(0.0)
     assert nll(0.0) == pytest.approx(-math.log(helper._LOG_FLOOR))
     with pytest.raises(ValueError, match="n_samples"):
@@ -242,9 +240,9 @@ def test_softmax_empty_uniform_and_floor() -> None:
 
 
 def test_sample_ln_clip_and_state_index() -> None:
-    with patch("notebook.helper.utils.random.random", return_value=0.1):
+    with patch("notebook.helper.utils.np.random.choice", return_value=0):
         assert _sample([0.2, 0.8]) == 0
-    with patch("notebook.helper.utils.random.random", return_value=0.9):
+    with patch("notebook.helper.utils.np.random.choice", return_value=1):
         assert _sample([0.2, 0.8]) == 1
     with pytest.raises(ValueError, match="empty"):
         _sample([])
