@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from notebook.helper.compressed import CompressedPolicy
 from notebook.helper.payload import Payload
 from notebook.helper.utils import _clip_beta
 
 
+@dataclass(eq=False)
 class AdaptiveCapacity(CompressedPolicy):
     """Capacity-limited policy (Lai & Gershman, Adaptive: Capacity).
 
@@ -15,27 +18,8 @@ class AdaptiveCapacity(CompressedPolicy):
     so estimated policy complexity stays near capacity C.
     """
 
-    def __init__(
-        self,
-        payload: Payload,
-        *,
-        capacity: float,
-        beta: float,
-        learning_rate_policy: float,
-        learning_rate_value: float,
-        learning_rate_marginal: float,
-        learning_rate_beta: float,
-    ) -> None:
-        """Store capacity C, the initial beta, and the four learning rates."""
-        super().__init__(
-            payload,
-            capacity=capacity,
-            beta=beta,
-            learning_rate_policy=learning_rate_policy,
-            learning_rate_value=learning_rate_value,
-            learning_rate_marginal=learning_rate_marginal,
-            learning_rate_beta=learning_rate_beta,
-        )
+    def __post_init__(self) -> None:
+        super().__post_init__()
         self.reset()
 
     def update_beta(self, policy_cost: float) -> None:

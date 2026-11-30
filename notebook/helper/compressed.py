@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
+
 from notebook.helper.config import COST_LEARNING_RATE
 from notebook.helper.payload import Move, Payload
 from notebook.helper.policy import Policy
 from notebook.helper.utils import _ln, _sample, _state_index, softmax
 
 
+@dataclass(eq=False)
 class CompressedPolicy(Policy):
     """Actor-critic shared by the two capacity-limited policies.
 
@@ -17,29 +20,20 @@ class CompressedPolicy(Policy):
     cost-sensitive prediction error (Eqs. 18-19).
     """
 
-    def __init__(
-        self,
-        payload: Payload,
-        *,
-        capacity: float,
-        beta: float,
-        learning_rate_policy: float,
-        learning_rate_value: float,
-        learning_rate_marginal: float,
-        learning_rate_beta: float,
-    ) -> None:
-        super().__init__(payload)
-        self.capacity = capacity
-        self._beta_init = beta
-        self.beta = beta
-        self.learning_rate_policy = learning_rate_policy
-        self.learning_rate_value = learning_rate_value
-        self.learning_rate_marginal = learning_rate_marginal
-        self.learning_rate_beta = learning_rate_beta
-        self.theta: list[list[float]] = []
-        self.critic: list[float] = []
-        self.marginal: list[float] = []
-        self.estimated_cost = 0.0
+    capacity: float
+    beta: float
+    learning_rate_policy: float
+    learning_rate_value: float
+    learning_rate_marginal: float
+    learning_rate_beta: float
+    _beta_init: float = field(init=False, repr=False)
+    theta: list[list[float]] = field(default_factory=list, init=False, repr=False)
+    critic: list[float] = field(default_factory=list, init=False, repr=False)
+    marginal: list[float] = field(default_factory=list, init=False, repr=False)
+    estimated_cost: float = field(default=0.0, init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        self._beta_init = self.beta
 
     def action_values(self, payload: Payload) -> list[float]:
         """Return the learned score for each action in the current state."""

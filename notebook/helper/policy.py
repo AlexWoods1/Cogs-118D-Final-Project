@@ -3,19 +3,20 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from dataclasses import dataclass, field
 
 from notebook.helper.payload import Move, Payload
 from notebook.helper.utils import _state_index
 
 
+@dataclass(eq=False)
 class Policy(ABC):
     """Shared interface for a state-to-action policy that learns from reward."""
 
-    def __init__(self, payload: Payload) -> None:
-        self.payload = payload
-        self._last_move: Move | None = None
-        self._last_state: int | None = None
-        self._p_s: list[float] = []
+    payload: Payload
+    _last_move: Move | None = field(default=None, init=False, repr=False)
+    _last_state: int | None = field(default=None, init=False, repr=False)
+    _p_s: list[float] = field(default_factory=list, init=False, repr=False)
 
     def _prepare(self, n_states: int, n_actions: int) -> None:
         """Allocate per-state P(s) storage from the block dimensions."""

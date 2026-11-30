@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
+
 from notebook.helper.payload import Move, Payload
 from notebook.helper.policy import Policy
 from notebook.helper.utils import _sample, _state_index, softmax
 
 
+@dataclass(eq=False)
 class RLWM(Policy):
     """Mixture of a slow RL module and a fast, capacity-limited WM module.
 
@@ -15,33 +18,17 @@ class RLWM(Policy):
     WM stores the latest outcome and decays; RL learns with a smaller rate.
     """
 
-    def __init__(
-        self,
-        payload: Payload,
-        *,
-        capacity: float,
-        rho: float,
-        beta_rl: float,
-        beta_wm: float,
-        learning_rate: float,
-        decay: float,
-        negative_learning_scale: float,
-    ) -> None:
-        """Store WM capacity, WM reliance ``rho``, temperatures, and rates.
+    capacity: float
+    rho: float
+    beta_rl: float
+    beta_wm: float
+    learning_rate: float
+    decay: float
+    negative_learning_scale: float
+    rl_values: list[list[float]] = field(default_factory=list, init=False, repr=False)
+    wm_values: list[list[float]] = field(default_factory=list, init=False, repr=False)
 
-        ``decay`` pulls WM values toward a uniform prior. ``negative_learning_scale``
-        scales the update on unrewarded outcomes.
-        """
-        super().__init__(payload)
-        self.capacity = capacity
-        self.rho = rho
-        self.beta_rl = beta_rl
-        self.beta_wm = beta_wm
-        self.learning_rate = learning_rate
-        self.decay = decay
-        self.negative_learning_scale = negative_learning_scale
-        self.rl_values: list[list[float]] = []
-        self.wm_values: list[list[float]] = []
+    def __post_init__(self) -> None:
         self.reset()
 
     def _wm_prior(self) -> float:

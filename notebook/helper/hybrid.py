@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
+
 from notebook.helper.compressed import CompressedPolicy
 from notebook.helper.config import REWARD_LEARNING_RATE
 from notebook.helper.payload import Payload
 from notebook.helper.utils import _clip_beta
 
 
+@dataclass(eq=False)
 class Hybrid(CompressedPolicy):
     """Capacity-and-value policy (Lai & Gershman, Adaptive: Capacity-Value).
 
@@ -15,30 +18,11 @@ class Hybrid(CompressedPolicy):
     the capacity error and the gap between average reward and an aspiration.
     """
 
-    def __init__(
-        self,
-        payload: Payload,
-        *,
-        capacity: float,
-        aspiration: float,
-        beta: float,
-        learning_rate_policy: float,
-        learning_rate_value: float,
-        learning_rate_marginal: float,
-        learning_rate_beta: float,
-    ) -> None:
-        """Store capacity, reward aspiration, initial beta, and learning rates."""
-        self.aspiration = aspiration
-        self.average_reward = 0.0
-        super().__init__(
-            payload,
-            capacity=capacity,
-            beta=beta,
-            learning_rate_policy=learning_rate_policy,
-            learning_rate_value=learning_rate_value,
-            learning_rate_marginal=learning_rate_marginal,
-            learning_rate_beta=learning_rate_beta,
-        )
+    aspiration: float
+    average_reward: float = field(default=0.0, init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
         self.reset()
 
     def update_beta(self, policy_cost: float, average_reward: float) -> None:

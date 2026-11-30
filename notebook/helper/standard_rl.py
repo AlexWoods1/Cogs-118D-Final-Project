@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
+
 from notebook.helper.payload import Move, Payload
 from notebook.helper.policy import Policy
 from notebook.helper.utils import _sample, _state_index, softmax
 
 
+@dataclass(eq=False)
 class StandardRL(Policy):
     """Softmax over action values, with no marginal-action bias.
 
@@ -14,12 +17,11 @@ class StandardRL(Policy):
     Policy complexity is not penalized, and P(a) does not enter the policy.
     """
 
-    def __init__(self, payload: Payload, *, beta: float, learning_rate: float) -> None:
-        """Store inverse temperature ``beta`` and the value learning rate."""
-        super().__init__(payload)
-        self.beta = beta
-        self.learning_rate = learning_rate
-        self.q: list[list[float]] = []
+    beta: float
+    learning_rate: float
+    q: list[list[float]] = field(default_factory=list, init=False, repr=False)
+
+    def __post_init__(self) -> None:
         self.reset()
 
     def action_values(self, payload: Payload) -> list[float]:
