@@ -63,7 +63,6 @@ from notebook.helper.utils import (
     _sample,
     _state_index,
     bic,
-    nll,
     softmax,
 )
 
@@ -105,7 +104,6 @@ __all__ = [
     "load_session",
     "load_sessions",
     "model_recovery",
-    "nll",
     "plot_model_recovery",
     "score_nll",
     "simulate_trials",

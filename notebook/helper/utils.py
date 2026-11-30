@@ -1,4 +1,4 @@
-"""Shared math helpers: thin wrappers around numpy / scipy / sklearn / statsmodels."""
+"""Shared math helpers: thin wrappers around numpy / scipy / statsmodels."""
 
 from __future__ import annotations
 
@@ -7,7 +7,6 @@ from collections.abc import Sequence
 
 import numpy as np
 from scipy.special import softmax as scipy_softmax
-from sklearn.metrics import log_loss
 from statsmodels.tools.eval_measures import bic as statsmodels_bic
 
 from notebook.helper.config import BETA_MAX, BETA_MIN, LOG_FLOOR
@@ -36,15 +35,6 @@ def softmax(x: list[float]) -> list[float]:
     floored = np.maximum(weights, LOG_FLOOR)
     floored /= floored.sum()
     return floored.tolist()
-
-
-def nll(probability: float) -> float:
-    """Negative log probability of one observed action, floored at ``LOG_FLOOR``.
-
-    Implemented via ``sklearn.metrics.log_loss`` (sum, not mean).
-    """
-    clipped = float(np.clip(probability, LOG_FLOOR, 1.0))
-    return float(log_loss([1], [clipped], normalize=False, labels=[0, 1]))
 
 
 def bic(nll_value: float, k: int, n_samples: int) -> float:

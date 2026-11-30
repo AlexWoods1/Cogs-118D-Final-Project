@@ -35,7 +35,6 @@ from notebook.helper import (
     load_session,
     load_sessions,
     model_recovery,
-    nll,
     plot_model_recovery,
     score_nll,
     simulate_trials,
@@ -193,10 +192,8 @@ def test_to_df_rejects_bad_records() -> None:
 # --- scoring utils --------------------------------------------------------------
 
 
-def test_bic_nll_and_delta() -> None:
+def test_bic_validation() -> None:
     assert bic(1.0, 2, 10) == pytest.approx(2.0 + 2 * math.log(10))
-    assert nll(1.0) == pytest.approx(0.0)
-    assert nll(0.0) == pytest.approx(-math.log(helper._LOG_FLOOR))
     with pytest.raises(ValueError, match="n_samples"):
         bic(1.0, 1, 0)
     with pytest.raises(ValueError, match="non-negative"):

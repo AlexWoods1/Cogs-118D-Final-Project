@@ -8,9 +8,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from sklearn.metrics import log_loss
 from scipy.special import softmax as scipy_softmax
-from sklearn.metrics import log_loss
 from statsmodels.tools.eval_measures import bic as statsmodels_bic
 
 from notebook import helper
@@ -22,7 +20,6 @@ from notebook.helper import (
     RLWM,
     StandardRL,
     bic,
-    nll,
     softmax,
 )
 from notebook.helper.config import (
@@ -83,13 +80,6 @@ def test_softmax_matches_scipy_special() -> None:
     floored = np.maximum(expected, LOG_FLOOR)
     floored /= floored.sum()
     assert softmax(scores) == pytest.approx(floored.tolist())
-
-
-def test_nll_matches_sklearn_log_loss() -> None:
-    for probability in (1.0, 0.5, 1e-12, 0.0):
-        clipped = float(np.clip(probability, LOG_FLOOR, 1.0))
-        expected = float(log_loss([1], [clipped], normalize=False, labels=[0, 1]))
-        assert nll(probability) == pytest.approx(expected)
 
 
 def test_bic_matches_statsmodels() -> None:
