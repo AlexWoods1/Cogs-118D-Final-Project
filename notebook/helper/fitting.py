@@ -399,10 +399,9 @@ def model_recovery(
 ):
     """Confusion matrix: true generating model vs BIC-winning recovered model.
 
-    Uses one flat thread pool (no nested executors) so Jupyter does not hang.
-    For each candidate model, fit on real first-choice data, simulate
-    ``n_replicas`` datasets with the same state sequence, refit every model,
-    and count BIC winners.
+    Fit each model on real first-choice data, simulate ``n_replicas`` datasets
+    with the same state sequence, refit every candidate, and keep the BIC
+    winner. Rates come from ``sklearn.metrics.confusion_matrix(..., normalize="true")``.
 
     Returns:
         A square ``pandas.DataFrame``. Rows are true models, columns are
@@ -411,6 +410,7 @@ def model_recovery(
     from concurrent.futures import ThreadPoolExecutor
 
     import pandas as pd
+    from sklearn.metrics import confusion_matrix
 
     trials, labels = choice_trials_from_sessions(sessions, state_key=state_key)
     if not trials:
@@ -427,6 +427,7 @@ def model_recovery(
             raise KeyError(f"unknown model(s) {unknown}; choose from {sorted(specs)}")
         if len(names) < 1:
             raise ValueError("models must contain at least one name")
+
     reward_table = empirical_reward_table(
         trials, n_states=n_states, n_actions=n_actions
     )
@@ -445,56 +446,40 @@ def model_recovery(
         )
 
     with ThreadPoolExecutor(max_workers=min(4, len(names))) as pool:
-        fitted_rows = list(pool.map(lambda name: _fit(name, trials), names))
-    fitted = {row["model"]: row for row in fitted_rows}
+        fitted = {
+            row["model"]: row
+            for row in pool.map(lambda name: _fit(name, trials), names)
+        }
 
-    # Build simulated datasets with a single RNG stream for reproducibility.
-    simulated_jobs: list[tuple[int, str, list[tuple[int, int, float]]]] = []
-    job_id = 0
+    # Single RNG stream for reproducible simulations, then recover in parallel.
+    simulations: list[tuple[str, list[tuple[int, int, float]]]] = []
     for true_name in names:
         params = fitted[true_name]["params"]
+        build = specs[true_name]["build"]
         for _ in range(n_replicas):
-            policy = specs[true_name]["build"](params)
             simulated = simulate_trials(
-                policy,
+                build(params),
                 state_sequence,
                 reward_table,
                 rng=rng,
                 state_probs=probs_s,
             )
-            simulated_jobs.append((job_id, true_name, simulated))
-            job_id += 1
+            simulations.append((true_name, simulated))
 
-    # Flat fit tasks: (job_id, true_name, candidate, simulated).
-    fit_tasks: list[tuple[int, str, str, list[tuple[int, int, float]]]] = [
-        (job, true_name, candidate, simulated)
-        for job, true_name, simulated in simulated_jobs
-        for candidate in names
-    ]
-
-    def _fit_task(
-        task: tuple[int, str, str, list[tuple[int, int, float]]],
-    ) -> tuple[int, str, str, float]:
-        job, true_name, candidate, simulated = task
-        row = _fit(candidate, simulated)
-        return job, true_name, candidate, float(row["bic"])
+    def _recover(
+        item: tuple[str, list[tuple[int, int, float]]],
+    ) -> tuple[str, str]:
+        true_name, simulated = item
+        winner = min(
+            (_fit(candidate, simulated) for candidate in names),
+            key=lambda row: float(row["bic"]),
+        )["model"]
+        return true_name, str(winner)
 
     with ThreadPoolExecutor(max_workers=4) as pool:
-        fit_rows = list(pool.map(_fit_task, fit_tasks))
+        pairs = list(pool.map(_recover, simulations))
 
-    best_by_job: dict[int, tuple[str, str, float]] = {}
-    for job, true_name, candidate, bic_value in fit_rows:
-        current = best_by_job.get(job)
-        if current is None or bic_value < current[2]:
-            best_by_job[job] = (true_name, candidate, bic_value)
-
-    counts = {true: {recovered: 0 for recovered in names} for true in names}
-    for true_name, winner, _bic_value in best_by_job.values():
-        counts[true_name][winner] += 1
-
-    rates = {
-        true: {recovered: counts[true][recovered] / n_replicas for recovered in names}
-        for true in names
-    }
-    matrix = pd.DataFrame(rates).T
-    return matrix.reindex(index=names, columns=names).astype(float)
+    y_true = [true_name for true_name, _winner in pairs]
+    y_pred = [winner for _true_name, winner in pairs]
+    rates = confusion_matrix(y_true, y_pred, labels=names, normalize="true")
+    return pd.DataFrame(rates, index=names, columns=names)

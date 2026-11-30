@@ -16,11 +16,11 @@ def plot_model_recovery(
 
     Rows are true generating models; columns are BIC-winning recovered models.
     Pass ``models`` to plot a subset, for example
-    ``models=["StandardRL", "Hybrid"]``. Cell text uses light/dark contrast
-    from the underlying rate.
+    ``models=["StandardRL", "Hybrid"]``.
     """
-    import numpy as np
     import matplotlib.pyplot as plt
+    import numpy as np
+    import seaborn as sns
 
     if recovery is None or getattr(recovery, "empty", False):
         raise ValueError("recovery matrix is empty")
@@ -41,9 +41,7 @@ def plot_model_recovery(
                 f"model(s) {missing} not in recovery matrix; "
                 f"available={list(recovery.index)}"
             )
-        recovery = recovery.loc[names, names]
 
-    # Force a dense float array in index/column order (avoids pandas/imshow quirks).
     matrix = np.asarray(
         recovery.reindex(index=names, columns=names),
         dtype=float,
@@ -55,37 +53,23 @@ def plot_model_recovery(
     if owned:
         _, ax = plt.subplots(figsize=(7.0, 5.8))
 
-    image = ax.imshow(matrix, cmap="Blues", vmin=0.0, vmax=1.0, aspect="equal")
-    ticks = range(len(names))
-    ax.set_xticks(list(ticks))
-    ax.set_yticks(list(ticks))
-    ax.set_xticklabels(names, rotation=35, ha="right")
-    ax.set_yticklabels(names)
+    sns.heatmap(
+        matrix,
+        ax=ax,
+        annot=True,
+        fmt=".0%",
+        cmap="Blues",
+        vmin=0.0,
+        vmax=1.0,
+        square=True,
+        xticklabels=names,
+        yticklabels=names,
+        cbar_kws={"label": "P(recover)"},
+    )
     ax.set_xlabel("Recovered model (lowest BIC)")
     ax.set_ylabel("True generating model")
     ax.set_title(title)
-
-    for i in range(matrix.shape[0]):
-        for j in range(matrix.shape[1]):
-            rate = float(matrix[i, j])
-            color = "white" if rate >= 0.55 else "black"
-            ax.text(
-                j,
-                i,
-                f"{rate:.0%}",
-                ha="center",
-                va="center",
-                color=color,
-                fontsize=11,
-                fontweight="bold",
-            )
-
-    colorbar = ax.figure.colorbar(
-        image, ax=ax, fraction=0.046, pad=0.04, label="P(recover)"
-    )
-    colorbar.ax.set_ylim(0.0, 1.0)
-    ax.set_xlim(-0.5, matrix.shape[1] - 0.5)
-    ax.set_ylim(matrix.shape[0] - 0.5, -0.5)
+    ax.set_xticklabels(names, rotation=35, ha="right")
 
     if owned:
         ax.figure.tight_layout()
