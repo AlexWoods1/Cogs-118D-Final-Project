@@ -180,13 +180,14 @@
         <input
           id="participant-tsn"
           name="participant-tsn"
-          type="number"
+          type="text"
           inputmode="numeric"
-          min="0"
-          step="1"
+          pattern="\d{9}"
+          minlength="9"
+          maxlength="9"
           required
           autocomplete="off"
-          placeholder="e.g. 0"
+          placeholder="e.g. 000000000"
         >
       </div>
       <p id="intake-error" role="alert"></p>

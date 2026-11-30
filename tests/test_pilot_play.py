@@ -311,7 +311,9 @@ def test_playable_cli_exports_offline_html(
     assert "function renderSessionReport(" in html
     assert 'id="download-csv"' in html
     assert 'id="participant-tsn"' in html
-    assert 'min="0"' in html
+    assert 'maxlength="9"' in html
+    assert r'pattern="\d{9}"' in html
+    assert r"/^\d{9}$/.test(raw)" in html
     assert 'id="report"' in html
     assert 'id="save-status"' in html
     assert "function persistSession(" in html

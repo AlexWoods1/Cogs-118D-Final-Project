@@ -55,7 +55,7 @@ uv run python -m maze_pilot.pilot_play --seed 42 --participant-index 0 --phase p
 ```
 
 Open `build/maze-pilot.html` in a browser. Enter **Participant TSN** on the start
-form; any non-negative integer works. The schedule uses `TSN % N` over the embedded
+form; it must be exactly nine digits. The schedule uses `TSN % N` over the embedded
 counterbalance set (default export embeds slots `0`–`15`). Arrow keys or WASD move
 the agent.
 Pilot sessions train both reflections with full then fading guidance before the

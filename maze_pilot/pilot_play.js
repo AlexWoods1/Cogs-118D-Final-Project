@@ -1029,7 +1029,7 @@ function updateSessionLabel() {
 
 /**
  * Parse Participant TSN and bind a counterbalanced schedule.
- * Any non-negative integer is accepted; schedule selection uses
+ * TSN must be exactly nine digits; schedule selection uses
  * ``TSN % N`` over the embedded schedules (default N = 16).
  * @returns {boolean}
  */
@@ -1041,8 +1041,8 @@ function applyParticipantTsn() {
     tsnInput.focus();
     return false;
   }
-  if (!/^\d+$/.test(raw)) {
-    intakeError.textContent = 'Participant TSN must be a whole number (0 or greater).';
+  if (!/^\d{9}$/.test(raw)) {
+    intakeError.textContent = 'Participant TSN must be a 9-digit number.';
     tsnInput.focus();
     return false;
   }
