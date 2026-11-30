@@ -128,6 +128,7 @@ def test_load_session_falls_back_to_data_dir(
     (data_dir / name).write_text(
         json.dumps(_session(participant="9")), encoding="utf-8"
     )
+    monkeypatch.setattr(helper.config, "DATA_DIR", data_dir)
     monkeypatch.setattr(helper, "DATA_DIR", data_dir)
     loaded = load_session(name)
     assert loaded["participantIndex"] == "9"
@@ -241,9 +242,9 @@ def test_softmax_empty_uniform_and_floor() -> None:
 
 
 def test_sample_ln_clip_and_state_index() -> None:
-    with patch("notebook.helper.random.random", return_value=0.1):
+    with patch("notebook.helper.utils.random.random", return_value=0.1):
         assert _sample([0.2, 0.8]) == 0
-    with patch("notebook.helper.random.random", return_value=0.9):
+    with patch("notebook.helper.utils.random.random", return_value=0.9):
         assert _sample([0.2, 0.8]) == 1
     with pytest.raises(ValueError, match="empty"):
         _sample([])

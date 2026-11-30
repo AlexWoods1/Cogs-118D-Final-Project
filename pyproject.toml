@@ -13,6 +13,7 @@ dev = [
     "numpy>=2.5.5",
     "pandas>=3.1.2",
     "pytest>=9.2.0",
+    "scikit-learn>=1.9.1",
     "scipy>=1.18.1",
 ]
 mutation = [
@@ -32,7 +33,7 @@ source_paths = [
     "maze_pilot/maze.py",
     "maze_pilot/maze_trials.py",
     "maze_pilot/maze_viz.py",
-    "notebook/helper.py",
+    "notebook/helper",
 ]
 also_copy = [
     "main.py",
