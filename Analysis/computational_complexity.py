@@ -27,9 +27,14 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from maze_pilot.maze import GOAL, START, Cell, Maze, build_template  # noqa: E402
-from maze_pilot.maze_trials import generate_blocks, generate_probes  # noqa: E402
-from maze_pilot.trial_config import PARTICIPANT_EXPORT_COUNT  # noqa: E402
+from maze_pilot.maze import (  # noqa: E402
+    GOAL,
+    START,
+    Cell,
+    Edge,
+    Maze,
+    edge_between,
+)
 
 Action = tuple[int, int]
 
@@ -110,24 +115,44 @@ def path_control_information(
     }
 
 
-def trial_schedule(
-    seed: int, participant_index: int, phase: str = "test"
-) -> list[Maze]:
-    """Return mazes in the same order as the playable export for *phase*."""
-    if phase == "pilot":
-        training: list[Maze] = []
-        for _guidance in ("full", "fade"):
-            for reflected in (False, True):
-                maze = build_template(2, 0)
-                training.append(maze.reflected() if reflected else maze)
-        return training + [
-            probe.trial.maze for probe in generate_probes(seed, participant_index)
-        ]
-    return [
-        trial.maze
-        for block in generate_blocks(seed, participant_index)
-        for trial in block.trials
-    ]
+def maze_from_log(trial: Mapping[str, object]) -> Maze:
+    """Rebuild a trial maze from the open edges stored in the play log."""
+    raw_edges = trial.get("edges")
+    if not isinstance(raw_edges, Sequence) or not raw_edges:
+        raise ValueError(
+            "Trial log is missing open edges. Re-export a green/red session log."
+        )
+    edges: list[Edge] = []
+    for edge in raw_edges:
+        if not isinstance(edge, Sequence) or len(edge) != 2:
+            continue
+        first, second = edge
+        edges.append(
+            edge_between(
+                (int(first[0]), int(first[1])),
+                (int(second[0]), int(second[1])),
+            )
+        )
+    learned_raw = trial.get("learned_route")
+    if not isinstance(learned_raw, Sequence):
+        raise ValueError("Trial log is missing learned_route")
+    learned = tuple((int(cell[0]), int(cell[1])) for cell in learned_raw)
+    novel_raw = trial.get("novel_route")
+    novel = (
+        tuple((int(cell[0]), int(cell[1])) for cell in novel_raw)
+        if isinstance(novel_raw, Sequence)
+        else None
+    )
+    color = str(trial.get("path_color") or "green")
+    stage = str(trial.get("stage") or "test")
+    return Maze(
+        color if color in ("green", "yellow", "red") else "green",  # type: ignore[arg-type]
+        stage if stage in ("practice", "test") else "test",  # type: ignore[arg-type]
+        frozenset(edges),
+        learned,
+        novel,
+        bool(trial.get("mirrored")),
+    )
 
 
 def final_attempts(
@@ -140,11 +165,6 @@ def final_attempts(
     return [by_index[index] for index in sorted(by_index)]
 
 
-def schedule_slot(participant_index: int) -> int:
-    """Map a raw Participant TSN to the embedded counterbalance slot."""
-    return participant_index % PARTICIPANT_EXPORT_COUNT
-
-
 def analyze_log(
     payload: Mapping[str, object],
     *,
@@ -155,19 +175,17 @@ def analyze_log(
     participant_index = int(
         payload.get("participantIndex") or payload.get("participant_index") or 0
     )
-    phase = str(payload.get("phase") or "test")
-    # Live intake stores raw TSN but plays schedule TSN % N.
-    mazes = trial_schedule(seed, schedule_slot(participant_index), phase)
+    phase = str(payload.get("phase") or "session")
     raw = [item for item in payload.get("trials", []) if isinstance(item, Mapping)]
     rows: list[dict[str, object]] = []
     for trial in final_attempts(raw):
         index = int(trial["trialIndex"])
-        if index >= len(mazes):
-            continue
         path = trial.get("path") or []
         if not isinstance(path, Sequence) or len(path) < 2:
             continue
-        metrics = path_control_information(mazes[index], path, prefer_mass=prefer_mass)
+        maze = maze_from_log(trial)
+        metrics = path_control_information(maze, path, prefer_mass=prefer_mass)
+        choice = trial.get("routeChoice") or trial.get("route_choice")
         rows.append(
             {
                 "seed": seed,
@@ -175,13 +193,11 @@ def analyze_log(
                 "phase": phase,
                 "trial_index": index,
                 "trial_number": index + 1,
-                "kind": trial.get("kind"),
+                "stage": trial.get("stage"),
+                "path_color": trial.get("path_color"),
                 "label": trial.get("label"),
-                "landmark": trial.get("landmark"),
-                "timed": bool(trial.get("timed")),
-                "first_choice": trial.get("firstChoice"),
-                "first_choice_rt_ms": trial.get("firstChoiceRtMs"),
-                "later_continuation": trial.get("laterContinuation"),
+                "route_choice": choice,
+                "first_step": trial.get("firstStep") or trial.get("first_step"),
                 "reached_goal": bool(trial.get("reachedGoal")),
                 "start": list(START),
                 "goal": list(GOAL),
@@ -210,15 +226,15 @@ def plot_control_information(rows: Sequence[Mapping[str, object]], path: Path) -
 
     path.parent.mkdir(parents=True, exist_ok=True)
     colors = {
-        "shortcut": "#1f77b4",
         "learned": "#2ca02c",
-        "other": "#d62728",
-        "timeout": "#7f7f7f",
+        "novel": "#1f77b4",
+        "mixed": "#d62728",
+        "incomplete": "#7f7f7f",
         "none": "#7f7f7f",
     }
     xs = [int(row["trial_number"]) for row in rows]
     ys = [float(row["control_information_bits"]) for row in rows]
-    bar_colors = [colors.get(str(row["first_choice"]), "#7f7f7f") for row in rows]
+    bar_colors = [colors.get(str(row["route_choice"]), "#7f7f7f") for row in rows]
 
     fig, axes = plt.subplots(1, 2, figsize=(11, 4.2), constrained_layout=True)
     ax = axes[0]
@@ -227,46 +243,24 @@ def plot_control_information(rows: Sequence[Mapping[str, object]], path: Path) -
     ax.set_ylabel("Control information (bits)")
     ax.set_title("Computational complexity by trial")
     ax.set_xticks(xs)
-    for choice, color in (
-        ("shortcut", colors["shortcut"]),
-        ("learned", colors["learned"]),
-        ("other", colors["other"]),
-    ):
-        ax.plot([], [], color=color, linewidth=6, label=choice)
-    ax.legend(title="First choice", frameon=False)
+    for choice in ("learned", "novel", "mixed"):
+        ax.plot([], [], color=colors[choice], linewidth=6, label=choice)
+    ax.legend(title="Route", frameon=False)
 
     ax2 = axes[1]
-    timed_vals = [
-        float(row["control_information_bits"]) for row in rows if row["timed"]
-    ]
-    untimed_vals = [
-        float(row["control_information_bits"]) for row in rows if not row["timed"]
-    ]
-    if timed_vals and untimed_vals:
-        ax2.boxplot(
-            [untimed_vals, timed_vals],
-            tick_labels=["Untimed", "Timed"],
-            patch_artist=True,
-            boxprops={"facecolor": "#dddddd"},
-        )
-        ax2.set_title("Timed vs untimed")
-    else:
-        # Playable exports currently time every first move; group by cue kind instead.
-        groups: dict[str, list[float]] = {}
-        for row in rows:
-            key = str(row.get("kind") or row.get("landmark") or "trial")
-            groups.setdefault(key, []).append(float(row["control_information_bits"]))
-        labels = sorted(groups)
-        ax2.boxplot(
-            [groups[label] for label in labels],
-            tick_labels=labels,
-            patch_artist=True,
-            boxprops={"facecolor": "#dddddd"},
-        )
-        ax2.tick_params(axis="x", rotation=20)
-        ax2.set_title(
-            "By cue kind" if any(row.get("kind") for row in rows) else "By group"
-        )
+    groups: dict[str, list[float]] = {}
+    for row in rows:
+        key = f"{row.get('stage') or 'trial'} {row.get('path_color') or ''}".strip()
+        groups.setdefault(key, []).append(float(row["control_information_bits"]))
+    labels = sorted(groups)
+    ax2.boxplot(
+        [groups[label] for label in labels],
+        tick_labels=labels,
+        patch_artist=True,
+        boxprops={"facecolor": "#dddddd"},
+    )
+    ax2.tick_params(axis="x", rotation=20)
+    ax2.set_title("By stage and path")
     ax2.set_ylabel("Control information (bits)")
     fig.suptitle(
         f"InfoRL control information · seed {rows[0]['seed']} · "
@@ -284,7 +278,7 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--log",
         type=Path,
-        default=ROOT / "Data" / "maze-pilot-log-42-0.json",
+        default=ROOT / "Data" / "maze-pilot-log-42-200178425.json",
     )
     parser.add_argument(
         "--results-dir",

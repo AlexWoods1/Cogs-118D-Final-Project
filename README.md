@@ -1,74 +1,65 @@
 # Cogs-118D-Final-Project
 
-Seeded trial generation for the reflected-maze pilot. Each cell is a position, and
-movement between adjacent cells requires an open edge.
+Seeded green/red path maze. Each cell is a position, and movement between
+adjacent cells requires an open edge. A trial shows one route, green or red.
+The two routes never appear together.
 
 ```sh
 uv sync --locked --dev
 uv run python -m maze_pilot.maze_trials --seed 42 --participant-index 0
-uv run python -m maze_pilot.maze_trials --seed 42 --participant-index 0 --phase pilot
 ```
 
-Source lives under [`maze_pilot/`](maze_pilot/).
+Source lives under [`maze_pilot/`](maze_pilot/). Task rules are in
+[`TRIAL_DESIGN.md`](TRIAL_DESIGN.md).
 
-The default command emits JSON for four test blocks. Each block crosses landmark
-reliability and a timed or untimed first decision, and contains one trial at each
-of the fixture's three savings levels (2, 4, and 6 moves). Use consecutive,
-zero-based participant indices to balance block order and layout assignments
-across groups of 16. The pilot command emits untimed symbol-only, aligned-beacon,
-and conflicting-beacon probes, with both reflections represented for each cue
-type. The sample trial counts are for generator verification. Calibrate the
-deadline and choose the study trial count during pilot work.
+The default command emits one session: five practice repeats of green, yellow,
+and red, then five test trials of each color. Each path flashes, then the
+board goes dark. Practice flashes one learned route. Test flashes that route
+plus a new blue route. Participant index modulo 6 selects the color order.
 
-Coordinates are zero-based pairs `[column, row]` measured from the top left. Each
-trial's `open_edges` contains unordered pairs of adjacent cells in participant
-coordinates, after reflection. All other boundaries are walls. The initial view
-includes edges incident to `initial_visible_cells`. The beacon is drawn on its
-designated boundary without opening it. `learned_route`, `learned_side`,
-`later_junction`, and `shortcut_savings` are scoring metadata.
+Coordinates are zero-based pairs `[column, row]` measured from the top left.
+The board is 6 by 6. Start is `[0, 5]` and the goal is `[5, 0]`. The routes
+are the Path Memory Task paths: green `UUUUURRRRR`, yellow `RRUUURRRUU`, red
+`RUURURRURU`. `novel_route` is null in practice.
 
 ## Maze preview
 
-Generate and open the local preview to compare the participant's starting view
-with the full layout. The full view overlays the learned route and a shortest
-shortcut through the center exit, and marks the later junction.
+Generate and open the local preview. Both panels show the flash: the learned
+route in its color and, on test trials, the new route in blue.
 
 ```sh
 uv run python -m maze_pilot.maze_viz --seed 42 --participant-index 0
 ```
 
-Open `build/maze-preview.html` in a browser. The phase and trial selectors cover
-all test blocks and pilot probes for the chosen seed and participant index. The
-preview works offline. Use `--output` to save it to a different path.
+Open `build/maze-preview.html` in a browser. The trial selector covers that
+seed and participant index. The preview works offline. Use `--output` to save
+it to a different path.
 
-## Playable pilot
+## Playable session
 
-Export an offline participant session with edge-checked movement, expanding fog,
-cue display, training guidance, timed first-move deadlines, and decision logging.
-Scoring uses `learned_side`, `learned_route`, and `later_junction` from the
-generator.
+Export an offline participant session. A path flashes, then the board goes
+dark. Each trial then has 10 seconds, shown beside the board. Arrow keys or
+WASD move. Backspace undoes a step. The next trial starts at the finish or
+when the timer hits zero. Restart repeats the current trial.
 
 ```sh
-uv run python -m maze_pilot.pilot_play --seed 42 --participant-index 0 --phase pilot
-uv run python -m maze_pilot.pilot_play --seed 42 --participant-index 0 --phase test --deadline-ms 800
-uv run python -m maze_pilot.pilot_play --seed 42 --participant-index 0 --phase pilot --max-trials 8
+uv run python -m maze_pilot.pilot_play --seed 42 --participant-index 0
+uv run python -m maze_pilot.pilot_play --seed 42 --participant-count 1 --max-trials 4
 ```
 
-Open `build/maze-pilot.html` in a browser. Enter **Participant TSN** on the start
-form; it must be exactly nine digits. The schedule uses `TSN % N` over the embedded
-counterbalance set (default export embeds slots `0`–`15`). Arrow keys or WASD move
-the agent.
-Pilot sessions train both reflections with full then fading guidance before the
-cue probes. **Download JSON** keeps trial summaries plus every move attempt;
-**Download CSV** writes one row per attempted move (legal and blocked), including
-timeouts. After all trials, the page shows a condition report and a calibrated
-deadline. Analyze a saved log from the CLI:
+Open `build/maze-pilot.html` in a browser. Enter **Participant TSN** on the
+start form; it must be exactly nine digits. The schedule uses `TSN % 6` over
+the embedded color orders. The raw TSN is what gets saved in the database.
+The page does not offer a JSON or CSV download.
+
+Analyze a saved log from the CLI:
 
 ```sh
 uv run python -m maze_pilot.pilot_play --analyze path/to/maze-pilot-log.json
 ```
 
-Use `--max-trials` to cap the exported schedule while calibrating.
+Use `--max-trials` to cap the exported schedule. Use `--participant-count 1`
+for a quick local export. The default count is 6, which rebuilds every color order.
 
 ## Deploy (Vercel + Neon)
 
@@ -94,9 +85,10 @@ curl -H "Authorization: Bearer $SESSIONS_ADMIN_TOKEN" \
 ```
 
 `POST /api/sessions` accepts same-origin browser saves only (CORS allowlist),
-validates TSN/phase/size, and stores a whitelisted payload. Set
-`SESSIONS_ALLOWED_ORIGIN` if the production host differs from the Vercel default.
-Keep `SESSIONS_ADMIN_TOKEN` long and random; never commit `.env.local`.
+validates TSN/phase/size, and stores a whitelisted payload. Phase must be
+`session`. Set `SESSIONS_ALLOWED_ORIGIN` if the production
+host differs from the Vercel default. Keep `SESSIONS_ADMIN_TOKEN` long and
+random; never commit `.env.local`.
 
 ## Session data and analysis
 
@@ -107,7 +99,9 @@ node scripts/export-sessions.mjs          # completed sessions
 node scripts/export-sessions.mjs --all    # every row
 ```
 
-Score control information, plot paths, and build the cohort summary:
+Score control information, plot paths, and build the cohort summary. New logs
+must include `edges`, `learned_route`, `path_color`, and `routeChoice`. Logs
+from the earlier beacon task do not.
 
 ```sh
 uv run --with matplotlib python Analysis/computational_complexity.py --log Data/maze-pilot-log-42-<TSN>.json
@@ -115,8 +109,7 @@ uv run --with matplotlib python Data/_plot_trials.py --log Data/maze-pilot-log-4
 uv run --with matplotlib python Analysis/pilot_cohort.py
 ```
 
-Write-up and figures: [`Results/INITIAL_RESULTS.md`](Results/INITIAL_RESULTS.md).
-Cohort table: `Results/pilot-cohort-trials.csv`.
+Write-up: [`Results/INITIAL_RESULTS.md`](Results/INITIAL_RESULTS.md).
 
 ## Testing
 

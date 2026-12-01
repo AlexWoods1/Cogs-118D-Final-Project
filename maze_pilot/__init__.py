@@ -1,4 +1,4 @@
-"""Reflected-maze pilot: layouts, schedules, preview, and playable sessions."""
+"""Green/red path maze: layouts, schedules, preview, and playable sessions."""
 
 __all__ = [
     "maze",

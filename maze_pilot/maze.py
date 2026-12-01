@@ -1,215 +1,292 @@
-from collections import deque
+"""Flashed path-memory routes on a 6 by 6 board.
+
+The three learned routes match the Path Memory Task: green is one turn,
+yellow is three, and red is seven. Every route is ten up-or-right moves from
+the bottom-left start to the top-right goal. Practice and test flash those
+cells, then the board goes dark. The grid stays fully walkable.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import pairwise
+from random import Random
+from typing import Literal
 
 type Cell = tuple[int, int]
 type Edge = tuple[Cell, Cell]
+type PathColor = Literal["green", "yellow", "red"]
+type Stage = Literal["practice", "test"]
+type RouteChoice = Literal["learned", "novel", "mixed", "incomplete"]
+type FirstStep = Literal["learned", "novel", "dead_end"]
 
-WIDTH = 13
-HEIGHT = 9
-START = (6, 2)
-GOAL = (6, 7)
-CENTER_ENTRY = (6, 3)
-SIDE_EXITS = ((START[0] - 1, START[1]), (START[0] + 1, START[1]))
-INITIAL_VISIBLE_CELLS = frozenset((x, y) for x in range(2, 11) for y in range(1, 5))
+WIDTH = 6
+HEIGHT = 6
+START: Cell = (0, 5)
+GOAL: Cell = (5, 0)
 STEPS = ((-1, 0), (1, 0), (0, -1), (0, 1))
+PATH_COLORS: tuple[PathColor, ...] = ("green", "yellow", "red")
+
+_MOVE = {"U": (0, -1), "R": (1, 0), "D": (0, 1), "L": (-1, 0)}
+_PATH_DIRS: dict[PathColor, str] = {
+    "green": "UUUUURRRRR",
+    "yellow": "RRUUURRRUU",
+    "red": "RUURURRURU",
+}
 
 
 def edge_between(first: Cell, second: Cell) -> Edge:
     """Return the canonical representation of an undirected edge."""
-    # Movement in either direction must look up the same pair.
     return (first, second) if first < second else (second, first)
 
 
-def reflect_cell(cell: Cell) -> Cell:
-    """Mirror a cell across the central column."""
+def in_bounds(cell: Cell) -> bool:
+    """Return whether the cell sits inside the grid."""
     x, y = cell
-    # Reversing the zero-based column keeps the center fixed.
-    return WIDTH - 1 - x, y
+    return 0 <= x < WIDTH and 0 <= y < HEIGHT
+
+
+def neighbors(cell: Cell) -> tuple[Cell, ...]:
+    """Return the orthogonally adjacent in-bounds cells."""
+    x, y = cell
+    return tuple(nxt for dx, dy in STEPS if in_bounds(nxt := (x + dx, y + dy)))
+
+
+def route_from_dirs(dirs: str) -> tuple[Cell, ...]:
+    """Expand U/D/L/R letters into cells, starting at the bottom-left corner."""
+    x, y = START
+    cells = [(x, y)]
+    for step in dirs:
+        dx, dy = _MOVE[step]
+        x, y = x + dx, y + dy
+        cells.append((x, y))
+    return tuple(cells)
+
+
+def canonical_route(color: PathColor, *, mirrored: bool = False) -> tuple[Cell, ...]:
+    """Return one of the three fixed routes. Mirroring is not used."""
+    if mirrored:
+        raise ValueError("These routes are not mirrored")
+    return route_from_dirs(_PATH_DIRS[color])
+
+
+def route_edges(route: Sequence[Cell]) -> frozenset[Edge]:
+    """Return the open edges of a cell sequence."""
+    return frozenset(edge_between(first, second) for first, second in pairwise(route))
+
+
+def full_grid_edges() -> frozenset[Edge]:
+    """Return every orthogonal edge on the board."""
+    edges: set[Edge] = set()
+    for y in range(HEIGHT):
+        for x in range(WIDTH):
+            if x + 1 < WIDTH:
+                edges.add(edge_between((x, y), (x + 1, y)))
+            if y + 1 < HEIGHT:
+                edges.add(edge_between((x, y), (x, y + 1)))
+    return frozenset(edges)
+
+
+def turn_count(route: Sequence[Cell]) -> int:
+    """Count direction changes along a route."""
+    turns = 0
+    for first, second, third in zip(route, route[1:], route[2:], strict=False):
+        incoming = (second[0] - first[0], second[1] - first[1])
+        outgoing = (third[0] - second[0], third[1] - second[1])
+        if incoming != outgoing:
+            turns += 1
+    return turns
 
 
 @dataclass(frozen=True)
 class Maze:
-    """A grid layout and the route metadata used to score it."""
+    """One trial: a learned route, and on test a novel route, over a full grid."""
 
-    template_id: str
+    path_color: PathColor
+    stage: Stage
     open_edges: frozenset[Edge]
     learned_route: tuple[Cell, ...]
-    later_junction: Cell
+    novel_route: tuple[Cell, ...] | None
+    mirrored: bool
 
     def neighbors(self, cell: Cell) -> tuple[Cell, ...]:
         """Return cells reachable in one legal move."""
-        x, y = cell
-        # Only stored open edges permit movement, including at the grid boundary.
-        adjacent = ((x + dx, y + dy) for dx, dy in STEPS)
-        return tuple(other for other in adjacent if self.can_move(cell, other))
+        return tuple(other for other in neighbors(cell) if self.can_move(cell, other))
 
     def can_move(self, first: Cell, second: Cell) -> bool:
         """Check whether a move uses an open edge."""
-        # Canonicalize the pair because a move can traverse either direction.
         return edge_between(first, second) in self.open_edges
 
-    def reflected(self) -> "Maze":
-        """Mirror the geometry and scoring coordinates together."""
-        # The source template ID stays stable across orientations.
-        return Maze(
-            self.template_id,
-            frozenset(
-                edge_between(reflect_cell(first), reflect_cell(second))
-                for first, second in self.open_edges
-            ),
-            tuple(map(reflect_cell, self.learned_route)),
-            reflect_cell(self.later_junction),
-        )
 
-    def initial_visible_edges(self) -> frozenset[Edge]:
-        """Return openings incident to the starting field of view."""
-        # An edge leaving the visible region is visible from its near side.
-        return frozenset(
-            (first, second)
-            for first, second in self.open_edges
-            if first in INITIAL_VISIBLE_CELLS or second in INITIAL_VISIBLE_CELLS
-        )
-
-    def distances_to_goal(self, *, avoid: Cell | None = None) -> dict[Cell, int]:
-        """Compute minimum moves to the goal while excluding an optional cell."""
-        if avoid == GOAL:
-            return {}
-        # Search outwards from the goal because every open edge is bidirectional.
-        frontier = deque([GOAL])
-        distances = {GOAL: 0}
-        # Bound expansions so a broken revisit check cannot loop forever.
-        max_expansions = WIDTH * HEIGHT
-        expansions = 0
-        while frontier:
-            expansions += 1
-            if expansions > max_expansions:
-                raise RuntimeError("Distance search exceeded the grid cell bound")
-            cell = frontier.popleft()
-            for neighbor in self.neighbors(cell):
-                if neighbor == avoid:
-                    continue
-                if neighbor in distances:
-                    continue
-                distances[neighbor] = distances[cell] + 1
-                frontier.append(neighbor)
-        return distances
+def _unique_cells(route: Sequence[Cell], label: str) -> None:
+    if route[0] != START or route[-1] != GOAL:
+        raise ValueError(f"The {label} route must run from start to goal")
+    if len(set(route)) != len(route):
+        raise ValueError(f"The {label} route revisits a cell")
+    if any(not in_bounds(cell) for cell in route):
+        raise ValueError(f"The {label} route leaves the grid")
+    for first, second in pairwise(route):
+        if abs(first[0] - second[0]) + abs(first[1] - second[1]) != 1:
+            raise ValueError(f"The {label} route has a non-adjacent step")
 
 
-def _verify_edges(maze: Maze) -> None:
-    """Check that every open edge is a valid grid boundary."""
-    for first, second in maze.open_edges:
-        bounded = all(0 <= x < WIDTH and 0 <= y < HEIGHT for x, y in (first, second))
-        # Unit Manhattan distance excludes diagonal moves and self-loops.
-        adjacent = abs(first[0] - second[0]) + abs(first[1] - second[1]) == 1
-        if not (bounded and adjacent and first < second):
-            raise ValueError(f"Invalid open edge {first, second} in {maze.template_id}")
+def verify_templates() -> None:
+    """Check the three fixed routes before any trial is built."""
+    expected = {"green": 1, "yellow": 3, "red": 7}
+    for color, turns in expected.items():
+        route = canonical_route(color)
+        _unique_cells(route, color)
+        if len(route) - 1 != 10:
+            raise ValueError(f"The {color} route must be 10 moves")
+        if turn_count(route) != turns:
+            raise ValueError(f"The {color} route has the wrong turn count")
+        for first, second in pairwise(route):
+            step = (second[0] - first[0], second[1] - first[1])
+            if step not in ((0, -1), (1, 0)):
+                raise ValueError(f"The {color} route must only move up or right")
 
 
-def _verify_start_exits(maze: Maze) -> None:
-    """Check that the first decision offers the two turns and the center exit."""
-    # Both side routes start beside S, and the shortcut starts below it.
-    if set(maze.neighbors(START)) != {*SIDE_EXITS, CENTER_ENTRY}:
-        raise ValueError("The start must have exactly three exits: left, right, down")
+def practice_maze(color: PathColor, *, mirrored: bool = False) -> Maze:
+    """Flash one learned route. The board underneath is the full grid."""
+    if mirrored:
+        raise ValueError("These routes are not mirrored")
+    route = canonical_route(color)
+    maze = Maze(color, "practice", full_grid_edges(), route, None, False)
+    verify_maze(maze)
+    return maze
 
 
-def _verify_learned_route(maze: Maze) -> None:
-    """Check that the learned side route reaches the goal without revisits."""
-    route = maze.learned_route
-    # The learned first move must be horizontal, even when the center is shorter.
-    if (
-        len(route) < 3
-        or route[0] != START
-        or route[1] not in SIDE_EXITS
-        or route[-1] != GOAL
-        or len(set(route)) != len(route)
-        or not all(maze.can_move(first, second) for first, second in pairwise(route))
-    ):
-        raise ValueError("The learned route must be a simple, open side route to goal")
+def _up_right_routes() -> tuple[tuple[Cell, ...], ...]:
+    """Every 10-move up/right route from the start to the goal."""
+    routes: list[tuple[Cell, ...]] = []
+    for mask in range(1 << 10):
+        if mask.bit_count() != 5:
+            continue
+        x, y = START
+        cells = [(x, y)]
+        for step in range(10):
+            if mask & (1 << step):
+                y -= 1
+            else:
+                x += 1
+            if not in_bounds((x, y)):
+                break
+            cells.append((x, y))
+        else:
+            if cells[-1] == GOAL and len(set(cells)) == len(cells):
+                routes.append(tuple(cells))
+    return tuple(routes)
 
 
-def _verify_later_junction(maze: Maze) -> None:
-    """Check that the learned junction has an equally short alternative."""
-    route = maze.learned_route
-    if maze.later_junction not in route[2:-1]:
-        raise ValueError("The later junction must occur on the learned route after S")
-    junction_index = route.index(maze.later_junction)
-    previous, continuation = route[junction_index - 1], route[junction_index + 1]
-    alternatives = set(maze.neighbors(maze.later_junction)) - {previous, continuation}
-    # Exclude return trips through the junction when comparing the alternatives.
-    forward_distances = maze.distances_to_goal(avoid=maze.later_junction)
-    if not any(
-        forward_distances.get(cell) == forward_distances[continuation]
-        for cell in alternatives
-    ):
-        raise ValueError("The later junction must offer an equally short alternative")
+_UP_RIGHT_ROUTES = _up_right_routes()
 
 
-def _verified_savings(maze: Maze) -> int:
-    """Return the move savings after checking the center exit is shortest."""
-    distances = maze.distances_to_goal()
-    shortest = distances[START]
-    # The route includes both the start and goal, so moves are one fewer than cells.
-    savings = len(maze.learned_route) - 1 - shortest
-    if savings <= 0 or 1 + distances[CENTER_ENTRY] != shortest:
-        raise ValueError("The center entry must provide a shorter route to the goal")
-    return savings
+def _sample_novel_route(rng: Random, presented: Sequence[Cell]) -> tuple[Cell, ...]:
+    """Sample an up/right route that touches the learned route only at the ends."""
+    blocked = set(presented[1:-1])
+    learned = tuple(presented)
+    options = [
+        route
+        for route in _UP_RIGHT_ROUTES
+        if route != learned and not (set(route) & blocked)
+    ]
+    if not options:
+        raise RuntimeError("Could not sample a novel route")
+    return options[rng.randrange(len(options))]
 
 
-def verify_maze(maze: Maze) -> int:
-    """Validate the maze against the pilot design and return shortcut savings."""
-    _verify_edges(maze)
-    _verify_start_exits(maze)
-    _verify_learned_route(maze)
-    _verify_later_junction(maze)
-    # Starting walls must give the same information in both orientations.
-    if maze.initial_visible_edges() != maze.reflected().initial_visible_edges():
-        raise ValueError("Visible walls reveal the reflection at the first decision")
-    return _verified_savings(maze)
+def test_maze(
+    color: PathColor,
+    *,
+    mirrored: bool = False,
+    rng: Random,
+    reserved_extra: set[tuple[Cell, ...]] | None = None,
+) -> Maze:
+    """Flash the learned route and one new route. Both disappear before the walk."""
+    if mirrored:
+        raise ValueError("These routes are not mirrored")
+    presented = canonical_route(color)
+    reserved = reserved_extra if reserved_extra is not None else set()
+    for _ in range(30):
+        novel = _sample_novel_route(rng, presented)
+        if novel in reserved:
+            continue
+        maze = Maze(color, "test", full_grid_edges(), presented, novel, False)
+        verify_maze(maze)
+        reserved.add(novel)
+        return maze
+    raise RuntimeError(f"Could not build a {color} test maze")
 
 
-def _path(*corners: Cell) -> tuple[Cell, ...]:
-    """Expand axis-aligned route waypoints into adjacent cells."""
-    cells = [corners[0]]
-    for (x, y), (next_x, next_y) in pairwise(corners):
-        dx = (next_x > x) - (next_x < x)
-        dy = (next_y > y) - (next_y < y)
-        if dx and dy:
-            raise ValueError("A corridor segment must follow a grid axis")
-        # Skip the segment's first cell because the previous segment added it.
-        for step in range(1, abs(next_x - x) + abs(next_y - y) + 1):
-            cells.append((x + dx * step, y + dy * step))
-    return tuple(cells)
+def verify_maze(maze: Maze) -> None:
+    """Raise if the layout breaks the flashed-path rules."""
+    _unique_cells(maze.learned_route, "learned")
+    if maze.open_edges != full_grid_edges():
+        raise ValueError("The board must be the full grid")
+    if maze.mirrored:
+        raise ValueError("These routes are not mirrored")
+    if maze.stage == "practice":
+        if maze.novel_route is not None:
+            raise ValueError("Practice cannot include a novel route")
+        return
+    if maze.novel_route is None:
+        raise ValueError("A test maze needs a novel route")
+    _unique_cells(maze.novel_route, "novel")
+    shared = set(maze.novel_route) & set(maze.learned_route)
+    if shared != {START, GOAL}:
+        raise ValueError("The novel route shares a learned cell")
+    if maze.novel_route[1] == maze.learned_route[1]:
+        raise ValueError("The novel route uses the learned first step")
+    if len(maze.novel_route) != len(maze.learned_route):
+        raise ValueError("The novel route must be the same length as the learned route")
+    for first, second in pairwise(maze.novel_route):
+        step = (second[0] - first[0], second[1] - first[1])
+        if step not in ((0, -1), (1, 0)):
+            raise ValueError("The novel route must only move up or right")
 
 
-def build_template(detour: int, variant: int) -> Maze:
-    """Build one layout for each detour length and hidden wall variant."""
-    if detour not in (1, 2, 3) or variant not in range(4):
-        raise ValueError("Use a detour of 1–3 cells and a variant of 0–3")
+def strip_backtracks(path: Sequence[Cell]) -> tuple[Cell, ...]:
+    """Drop out-and-back steps so a wrong poke does not change the route."""
+    kept: list[Cell] = []
+    for cell in path:
+        if len(kept) >= 2 and kept[-2] == cell:
+            kept.pop()
+        else:
+            kept.append(cell)
+    return tuple(kept)
 
-    # Vary the hidden turn while keeping the center entry and side routes fixed.
-    side, turn_row = ((-1, 5), (1, 5), (1, 6), (-1, 6))[variant]
-    detour_column = START[0] + side * detour
-    junction = (10, 6)
-    learned = _path(START, (10, 2), junction, (9, 6), (9, 7), GOAL)
-    alternate = _path(junction, (10, 7), (9, 7))
-    center = _path(
-        START, (6, turn_row), (detour_column, turn_row), (detour_column, GOAL[1]), GOAL
-    )
-    paths = (
-        learned,
-        tuple(map(reflect_cell, learned)),
-        alternate,
-        tuple(map(reflect_cell, alternate)),
-        center,
-    )
-    # Distinguish the mirrored detours with symmetric alcoves beyond the first view.
-    if variant % 2:
-        alcove = ((2, 5), (1, 5))
-        paths += (alcove, tuple(map(reflect_cell, alcove)))
-    open_edges = frozenset(
-        edge_between(first, second)
-        for path in paths
-        for first, second in pairwise(path)
-    )
-    return Maze(f"detour-{detour}-variant-{variant}", open_edges, learned, junction)
+
+def classify_route(
+    path: Sequence[Cell],
+    learned_route: Sequence[Cell],
+    novel_route: Sequence[Cell] | None,
+) -> RouteChoice:
+    """Score a walk after reversing out-and-back steps."""
+    walked = strip_backtracks(path)
+    if not walked or walked[-1] != GOAL:
+        return "incomplete"
+    if walked == tuple(learned_route):
+        return "learned"
+    if novel_route is not None and walked == tuple(novel_route):
+        return "novel"
+    return "mixed"
+
+
+def classify_first_step(
+    path: Sequence[Cell],
+    learned_route: Sequence[Cell],
+    novel_route: Sequence[Cell] | None,
+) -> FirstStep | None:
+    """Classify the first cell entered from the start."""
+    if len(path) < 2 or path[0] != START:
+        return None
+    step = path[1]
+    if step == learned_route[1]:
+        return "learned"
+    if novel_route is not None and step == novel_route[1]:
+        return "novel"
+    return "dead_end"
+
+
+verify_templates()

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Reflected maze pilot</title>
+  <title>Path maze</title>
   <style>
     :root {
       color-scheme: light;
@@ -12,15 +12,19 @@
       background: #eef3f5;
       --secondary: #506474;
       --border: #ccd8de;
-      --beacon: #f59e0b;
-      --fog: #243749;
+      --wall: #243749;
+      --corridor: #d7e2e8;
+      --green: #22b866;
+      --yellow: #f0b92b;
+      --red: #e5484d;
+      --novel: #9db8ff;
       --player: #c45c26;
       --panel: #fff;
     }
     * { box-sizing: border-box; }
     body { margin: 0; }
     main {
-      max-width: 720px;
+      max-width: 860px;
       margin: auto;
       padding: clamp(16px, 4vw, 36px);
     }
@@ -31,25 +35,68 @@
       letter-spacing: -.03em;
     }
     p { margin: 0; }
-    #session, #trial-meta, #status, #help { color: var(--secondary); }
+    #session, #trial-meta, #help { color: var(--secondary); }
     #trial-meta { margin: 10px 0 14px; font-size: .95rem; }
     #status {
       min-height: 1.4em;
-      margin-bottom: 12px;
+      margin-bottom: 8px;
       font-weight: 600;
       color: #1b2d3a;
     }
-    figure {
+    #flash-bar {
+      height: 6px;
+      margin: 0 0 12px;
+      background: #d5e0e6;
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    #flash-bar[hidden] { display: none; }
+    #flash-bar-fill {
+      display: block;
+      height: 100%;
+      width: 0;
+      background: #24455d;
+    }
+    figure, #card, #clock {
       margin: 0;
       padding: clamp(12px, 2vw, 18px);
       background: var(--panel);
       border: 1px solid var(--border);
       border-radius: 14px;
     }
+    .stage {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+    }
+    .stage figure { flex: 0 1 560px; min-width: 0; }
+    #clock {
+      flex: 0 0 128px;
+      text-align: center;
+    }
+    #clock-caption, #clock-unit {
+      color: var(--secondary);
+      font-size: .9rem;
+      font-weight: 650;
+    }
+    #clock-value {
+      margin: 8px 0;
+      font-size: 4.25rem;
+      font-weight: 750;
+      font-variant-numeric: tabular-nums;
+      line-height: .9;
+      letter-spacing: -.04em;
+    }
+    #clock-value.low { color: var(--red); }
+    #card h2 { margin: 0 0 8px; font-size: 1.35rem; }
+    #card p { margin: 0 0 16px; line-height: 1.45; color: var(--secondary); }
     canvas {
       display: block;
       width: 100%;
-      aspect-ratio: 13 / 9;
+      aspect-ratio: 1 / 1;
+      max-width: 560px;
+      margin: 0 auto;
       border-radius: 8px;
       outline: none;
     }
@@ -70,34 +117,22 @@
       border-radius: 8px;
       cursor: pointer;
     }
-    button:disabled {
-      opacity: .45;
-      cursor: not-allowed;
-    }
-    button.secondary {
-      color: #24455d;
-      background: #e6eef1;
-    }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    button.secondary { color: #24455d; background: #e6eef1; }
     #help { margin-top: 14px; font-size: .9rem; line-height: 1.45; }
-    #log {
-      display: none;
-    }
+    #log { display: none; }
     #report {
+      display: none;
       margin-top: 16px;
       padding: 12px;
       max-height: 220px;
       overflow: auto;
       font: 12px/1.4 ui-monospace, Consolas, monospace;
-      color: var(--secondary);
-      background: #e6eef1;
-      border-radius: 10px;
-      white-space: pre-wrap;
-    }
-    #report {
-      display: none;
       color: #1b2d3a;
       background: #e8f2ef;
       border: 1px solid #b7d4cb;
+      border-radius: 10px;
+      white-space: pre-wrap;
     }
     #report.visible { display: block; }
     #instructions {
@@ -106,11 +141,7 @@
       border: 1px solid var(--border);
       border-radius: 14px;
     }
-    #instructions h2 {
-      margin: 0 0 10px;
-      font-size: 1.25rem;
-      letter-spacing: -.02em;
-    }
+    #instructions h2 { margin: 0 0 10px; font-size: 1.25rem; }
     #instructions ol {
       margin: 0 0 16px;
       padding-left: 1.25rem;
@@ -118,34 +149,18 @@
       line-height: 1.5;
     }
     #instructions li { margin-bottom: 8px; }
-    #instructions li:last-child { margin-bottom: 0; }
-    .intake {
-      display: grid;
-      gap: 8px;
-      margin: 0 0 16px;
-      max-width: 280px;
-    }
-    .intake label {
-      font-weight: 650;
-      color: #1b2d3a;
-    }
+    .intake { display: grid; gap: 8px; margin: 0 0 16px; max-width: 280px; }
+    .intake label { font-weight: 650; }
     .intake input {
       min-height: 42px;
       padding: 8px 12px;
       font: inherit;
-      color: #1b2d3a;
-      background: #fff;
       border: 1px solid var(--border);
       border-radius: 8px;
-    }
-    .intake input:focus {
-      outline: 2px solid #24455d;
-      outline-offset: 2px;
     }
     #intake-error {
       min-height: 1.3em;
       margin: 0 0 12px;
-      font-size: .95rem;
       font-weight: 600;
       color: #9b1c1c;
     }
@@ -158,22 +173,22 @@
     }
     #save-status.ok { color: #0f5c45; }
     #save-status.err { color: #9b1c1c; }
-    #play[hidden], #instructions[hidden] { display: none; }
+    #play[hidden], #instructions[hidden], #card[hidden], #board-wrap[hidden] { display: none; }
   </style>
 </head>
 <body>
   <main>
     <header>
-      <h1>Reflected maze pilot</h1>
-      <p id="session"></p>
+      <h1>Path maze</h1>
     </header>
     <section id="instructions" aria-labelledby="instructions-title">
       <h2 id="instructions-title">Instructions</h2>
       <ol>
-        <li>Move from <strong>S</strong> to <strong>G</strong> with arrow keys or WASD. Only open corridors are legal; fog lifts as you explore.</li>
-        <li>Training marks the learned route. The landmark above S maps to the first turn: teal circle = left, coral diamond = right.</li>
-        <li>Later trials keep that landmark. An amber star beacon may also appear on a wall. Cues are hints only and do not open walls.</li>
-        <li>Every trial is timed: make your first move before the deadline. After each goal, press <strong>Space</strong> or Next trial. Progress saves to the study database automatically; you can still download a backup log when finished.</li>
+        <li>A path flashes on the board, then disappears. Walk from the start ring to the finish with arrow keys or WASD.</li>
+        <li>Each trial has its own 10 second timer, shown beside the board. It starts when the path disappears. At zero, that trial ends and the next one starts.</li>
+        <li>Practice flashes one color at a time: green (easy), yellow, then red (hard), five times each. The order can change.</li>
+        <li>In the test, the learned path and a new blue path flash together. When the board goes dark, follow either one.</li>
+        <li>Backspace undoes a move. Reaching the finish also starts the next trial.</li>
       </ol>
       <div class="intake">
         <label for="participant-tsn">Participant TSN</label>
@@ -196,22 +211,29 @@
     <section id="play" hidden>
       <p id="trial-meta" role="status"></p>
       <p id="status" aria-live="polite"></p>
-      <figure>
-        <canvas id="board" tabindex="0" role="img" aria-label="Maze play area"></canvas>
-        <div class="toolbar">
-          <button type="button" id="next" disabled>Next trial (Space)</button>
-          <button type="button" id="restart" class="secondary">Restart trial</button>
-          <button type="button" id="download" class="secondary">Download JSON</button>
-          <button type="button" id="download-csv" class="secondary">Download CSV</button>
-        </div>
-      </figure>
+      <div id="flash-bar" hidden><span id="flash-bar-fill"></span></div>
+      <section id="card" hidden>
+        <h2 id="card-title"></h2>
+        <p id="card-body"></p>
+        <button type="button" id="card-continue">Continue</button>
+      </section>
+      <div id="board-wrap" class="stage">
+        <figure>
+          <canvas id="board" tabindex="0" role="img" aria-label="Maze play area"></canvas>
+          <div class="toolbar">
+            <button type="button" id="restart" class="secondary">Restart trial</button>
+          </div>
+        </figure>
+        <aside id="clock" aria-live="polite">
+          <p id="clock-caption">This trial</p>
+          <p id="clock-value">10</p>
+          <p id="clock-unit">seconds</p>
+        </aside>
+      </div>
       <p id="save-status" role="status" aria-live="polite"></p>
       <p id="help">
-        Use arrow keys or WASD to move. After a trial ends, press Space (or Next trial)
-        to continue. Only open edges are legal. Fog lifts on visited cells. Training
-        shows a fading learned-route guide. The orientation symbol and beacon (when
-        present) are cues only and do not open walls. Session data uploads to the
-        database after each completed trial.
+        Arrow keys or WASD move. Backspace undoes a step. The side timer is 10
+        seconds for this trial, and it starts when the path disappears.
       </p>
       <pre id="log" aria-live="polite"></pre>
       <pre id="report" aria-live="polite"></pre>

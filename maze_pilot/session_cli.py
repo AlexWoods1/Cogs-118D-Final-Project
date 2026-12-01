@@ -20,15 +20,6 @@ def add_seed_participant_args(
     parser.add_argument("--participant-index", type=int, default=0)
 
 
-def add_phase_arg(
-    parser: argparse.ArgumentParser,
-    *,
-    default: str = "test",
-) -> None:
-    """Add the test/pilot phase selector."""
-    parser.add_argument("--phase", choices=("test", "pilot"), default=default)
-
-
 def add_output_arg(parser: argparse.ArgumentParser, *, default: Path) -> None:
     """Add the HTML or artifact output path."""
     parser.add_argument("--output", type=Path, default=default)

@@ -1,86 +1,37 @@
 /** @typedef {[number, number]} Cell */
 /** @typedef {[Cell, Cell]} Edge */
-/** @typedef {'learned' | 'shortcut' | 'other' | 'timeout'} FirstChoice */
-/** @typedef {'learned' | 'alternate' | 'none'} Continuation */
+/** @typedef {'learned' | 'novel' | 'mixed' | 'incomplete'} RouteChoice */
+/** @typedef {'learned' | 'novel' | 'dead_end'} FirstStep */
 /**
  * @typedef {{
  *   label: string,
- *   kind: string | null,
- *   landmark: string | null,
- *   timed: boolean,
- *   deadline_ms: number | null,
- *   guidance: 'full' | 'fade' | 'none',
- *   reflected: boolean,
- *   symbol: 'circle' | 'diamond',
- *   beacon: Edge | null,
- *   edges: Edge[],
- *   learned_side: 'left' | 'right',
+ *   stage: 'practice' | 'test',
+ *   path_color: 'green' | 'yellow' | 'red',
+ *   mirrored: boolean,
+ *   guidance: 'flash',
+ *   display_ms: number,
+ *   card_title: string | null,
+ *   card_body: string | null,
  *   learned_route: Cell[],
- *   later_junction: Cell,
- *   shortcut_savings: number
+ *   novel_route: Cell[] | null,
+ *   edges: Edge[]
  * }} PlayTrial
  */
 /**
  * @typedef {{
  *   seed: string,
  *   participantIndex: string,
- *   phase: 'test' | 'pilot',
+ *   phase: string,
  *   width: number,
  *   height: number,
  *   start: Cell,
  *   goal: Cell,
- *   centerEntry: Cell,
- *   initialVisible: Cell[],
  *   trials: PlayTrial[],
  *   schedulesByIndex: Record<string, PlayTrial[]>
  * }} PlayData
  */
-/**
- * @typedef {{
- *   trialIndex: number,
- *   label: string,
- *   kind: string | null,
- *   landmark: string | null,
- *   timed: boolean,
- *   firstChoice: FirstChoice | null,
- *   firstChoiceRtMs: number | null,
- *   laterContinuation: Continuation,
- *   beaconVisibleAtJunction: boolean | null,
- *   path: Cell[],
- *   reachedGoal: boolean
- * }} TrialLog
- */
-/**
- * @typedef {{
- *   seed: string,
- *   participantIndex: string,
- *   phase: string,
- *   trialIndex: number,
- *   trialAttempt: number,
- *   label: string,
- *   kind: string | null,
- *   landmark: string | null,
- *   timed: boolean,
- *   guidance: string,
- *   moveIndex: number,
- *   event: 'move' | 'timeout',
- *   tMs: number | null,
- *   fromX: number,
- *   fromY: number,
- *   toX: number | null,
- *   toY: number | null,
- *   dx: number | null,
- *   dy: number | null,
- *   legal: boolean,
- *   firstChoice: FirstChoice | null,
- *   laterContinuation: Continuation | null,
- *   beaconVisibleAtJunction: boolean | null,
- *   reachedGoal: boolean
- * }} MoveRow
- */
 
 /**
- * Return a required DOM element.
  * @param {string} id
  * @returns {HTMLElement}
  */
@@ -91,66 +42,58 @@ function byId(id) {
 }
 
 const data = /** @type {PlayData} */ (JSON.parse(byId('data').textContent ?? ''));
-if (!data.schedulesByIndex) data.schedulesByIndex = {};
-const canvas = /** @type {HTMLCanvasElement} */ (byId('board'));
 const instructions = byId('instructions');
 const play = byId('play');
+const card = byId('card');
+const boardWrap = byId('board-wrap');
+const canvas = /** @type {HTMLCanvasElement} */ (byId('board'));
 const startButton = /** @type {HTMLButtonElement} */ (byId('start'));
-const nextButton = /** @type {HTMLButtonElement} */ (byId('next'));
 const restartButton = /** @type {HTMLButtonElement} */ (byId('restart'));
-const downloadButton = /** @type {HTMLButtonElement} */ (byId('download'));
-const downloadCsvButton = /** @type {HTMLButtonElement} */ (byId('download-csv'));
+const cardContinue = /** @type {HTMLButtonElement} */ (byId('card-continue'));
 const tsnInput = /** @type {HTMLInputElement} */ (byId('participant-tsn'));
 const intakeError = byId('intake-error');
 const saveStatus = byId('save-status');
-/** Whether the participant has left the instruction page. */
+const palette = getComputedStyle(document.documentElement);
+
 let sessionStarted = false;
-/** Stable id for server upserts across the browser session. */
+let cardPending = false;
 let clientSessionId =
   typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
     ? crypto.randomUUID()
     : `local-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 /** @type {Promise<void> | null} */
 let saveInFlight = null;
-const palette = getComputedStyle(document.documentElement);
-
-/** @type {number} */
 let trialIndex = 0;
-/** @type {number} */
 let trialAttempt = 0;
-/** @type {number} */
 let moveIndex = 0;
 /** @type {Cell} */
 let position = [...data.start];
 /** @type {Cell[]} */
-let path = [data.start];
-/** @type {Set<string>} */
-let visible = new Set(data.initialVisible.map(String));
+let path = [[...data.start]];
 /** @type {Set<string>} */
 let openEdges = new Set();
-/** @type {FirstChoice | null} */
-let firstChoice = null;
-/** @type {number | null} */
-let cueShownAt = null;
-/** @type {number | null} */
-let firstChoiceRtMs = null;
-/** @type {Continuation} */
-let laterContinuation = 'none';
-/** @type {boolean | null} */
-let beaconVisibleAtJunction = null;
-/** @type {boolean} */
-let sawJunction = false;
-/** @type {boolean} */
 let trialDone = false;
+let showingFlash = false;
 /** @type {number | null} */
-let deadlineTimer = null;
-/** @type {TrialLog[]} */
+let flashTimer = null;
+/** @type {number | null} */
+let advanceTimer = null;
+/** @type {number | null} */
+let responseTimer = null;
+/** @type {number | null} */
+let responseFrame = null;
+let timedOut = false;
+const RESPONSE_MS = 10000;
+/** @type {RouteChoice | null} */
+let routeChoice = null;
+/** @type {FirstStep | null} */
+let firstStep = null;
+/** @type {Record<string, unknown>[]} */
 const logs = [];
-/** @type {MoveRow[]} */
+/** @type {Record<string, unknown>[]} */
 const moveRows = [];
 
 /**
- * Resolve a CSS color variable for canvas drawing.
  * @param {string} name
  * @returns {string}
  */
@@ -159,7 +102,6 @@ function color(name) {
 }
 
 /**
- * Canonical undirected edge key.
  * @param {Cell} first
  * @param {Cell} second
  * @returns {string}
@@ -169,7 +111,6 @@ function edgeKey(first, second) {
 }
 
 /**
- * Cell center in grid units.
  * @param {Cell} cell
  * @returns {Cell}
  */
@@ -177,57 +118,70 @@ function center([x, y]) {
   return [x + 0.5, y + 0.5];
 }
 
-/**
- * @returns {PlayTrial}
- */
+/** @returns {PlayTrial} */
 function currentTrial() {
-  return data.trials[trialIndex];
+  const trial = data.trials[trialIndex];
+  if (!trial) throw new Error('No current trial');
+  return trial;
 }
 
 /**
- * Classify the first leave-start move.
- * @param {Cell} destination
- * @param {PlayTrial} trial
- * @returns {FirstChoice}
+ * @param {Cell[]} walked
+ * @returns {Cell[]}
  */
-function classifyFirstChoice(destination, trial) {
-  if (destination[0] === data.centerEntry[0] && destination[1] === data.centerEntry[1]) {
-    return 'shortcut';
+function stripBacktracks(walked) {
+  /** @type {Cell[]} */
+  const kept = [];
+  for (const cell of walked) {
+    if (kept.length >= 2 && String(kept[kept.length - 2]) === String(cell)) kept.pop();
+    else kept.push(cell);
   }
-  const side = destination[0] < data.start[0] ? 'left' : 'right';
-  if (destination[1] === data.start[1] && side === trial.learned_side) return 'learned';
-  return 'other';
+  return kept;
 }
 
 /**
- * Score the first departure from the later junction.
- * @param {Cell} nextCell
- * @param {PlayTrial} trial
- * @returns {Continuation}
+ * @param {Cell[]} left
+ * @param {Cell[] | null | undefined} right
+ * @returns {boolean}
  */
-function classifyLaterContinuation(nextCell, trial) {
-  const route = trial.learned_route;
-  const index = route.findIndex(
-    (cell) => cell[0] === trial.later_junction[0] && cell[1] === trial.later_junction[1],
-  );
-  if (index < 0 || index + 1 >= route.length) return 'none';
-  const learnedNext = route[index + 1];
-  return nextCell[0] === learnedNext[0] && nextCell[1] === learnedNext[1]
-    ? 'learned'
-    : 'alternate';
+function sameRoute(left, right) {
+  if (!right || left.length !== right.length) return false;
+  return left.every((cell, index) => String(cell) === String(right[index]));
 }
 
 /**
- * Index openings for the current trial.
+ * @param {Cell[]} walked
  * @param {PlayTrial} trial
- * @returns {void}
+ * @returns {RouteChoice}
  */
+function classifyRoute(walked, trial) {
+  const stripped = stripBacktracks(walked);
+  const goal = data.goal;
+  if (!stripped.length || String(stripped[stripped.length - 1]) !== String(goal)) {
+    return 'incomplete';
+  }
+  if (sameRoute(stripped, trial.learned_route)) return 'learned';
+  if (sameRoute(stripped, trial.novel_route)) return 'novel';
+  return 'mixed';
+}
+
+/**
+ * @param {Cell} step
+ * @param {PlayTrial} trial
+ * @returns {FirstStep}
+ */
+function classifyFirstStep(step, trial) {
+  if (String(step) === String(trial.learned_route[1])) return 'learned';
+  if (trial.novel_route && String(step) === String(trial.novel_route[1])) return 'novel';
+  return 'dead_end';
+}
+
+/** @param {PlayTrial} trial */
 function loadOpenEdges(trial) {
-  openEdges = new Set(trial.edges.map(([a, b]) => edgeKey(a, b)));
+  openEdges = new Set(trial.edges.map(([first, second]) => edgeKey(first, second)));
 }
 
 /**
- * Whether a move uses an open edge.
  * @param {Cell} first
  * @param {Cell} second
  * @returns {boolean}
@@ -237,19 +191,18 @@ function canMove(first, second) {
 }
 
 /**
- * Stroke a polyline in grid units.
  * @param {CanvasRenderingContext2D} ctx
  * @param {Cell[]} points
  * @param {string} ink
  * @param {number} width
- * @returns {void}
  */
 function stroke(ctx, points, ink, width) {
+  if (points.length < 2) return;
   ctx.beginPath();
-  ctx.moveTo(...points[0]);
-  for (const point of points.slice(1)) ctx.lineTo(...point);
-  ctx.lineWidth = width;
+  ctx.moveTo(points[0][0], points[0][1]);
+  for (const point of points.slice(1)) ctx.lineTo(point[0], point[1]);
   ctx.strokeStyle = ink;
+  ctx.lineWidth = width;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   ctx.stroke();
@@ -261,283 +214,107 @@ function stroke(ctx, points, ink, width) {
  * @param {number} radius
  * @param {string} fill
  * @param {string} ink
- * @param {number} [width]
- * @returns {void}
  */
-function disk(ctx, point, radius, fill, ink, width = 0.05) {
+function disk(ctx, point, radius, fill, ink) {
   ctx.beginPath();
-  ctx.arc(...point, radius, 0, Math.PI * 2);
+  ctx.arc(point[0], point[1], radius, 0, Math.PI * 2);
   ctx.fillStyle = fill;
   ctx.fill();
+  ctx.lineWidth = 0.06;
   ctx.strokeStyle = ink;
-  ctx.lineWidth = width;
   ctx.stroke();
 }
 
 /**
- * Draw one grid boundary under fog rules.
- * @param {CanvasRenderingContext2D} ctx
- * @param {Cell} first
- * @param {Cell} second
- * @param {Edge} segment
- * @param {Set<string>} corridors
- * @returns {void}
- */
-function drawBoundary(ctx, first, second, segment, corridors) {
-  const firstKnown = visible.has(String(first));
-  const secondKnown = visible.has(String(second));
-  if (!firstKnown && !secondKnown) return;
-  if (openEdges.has(edgeKey(first, second))) {
-    if (firstKnown && secondKnown) stroke(ctx, segment, '#dce6eb', 0.018);
-    return;
-  }
-  const bordersCorridor =
-    corridors.has(String(first)) || corridors.has(String(second));
-  stroke(ctx, segment, bordersCorridor ? '#304456' : '#9db1bf', bordersCorridor ? 0.085 : 0.025);
-}
-
-/**
- * Draw floors and walls for the currently revealed fog set.
- * @param {CanvasRenderingContext2D} ctx
- * @returns {void}
- */
-function drawBoard(ctx) {
-  /** @type {Set<string>} */
-  const corridors = new Set();
-  for (const [first, second] of currentTrial().edges) {
-    // Match the preview rule: an opening appears once either endpoint is known.
-    if (!visible.has(String(first)) && !visible.has(String(second))) continue;
-    corridors.add(String(first));
-    corridors.add(String(second));
-  }
-  for (let y = 0; y < data.height; y++) {
-    for (let x = 0; x < data.width; x++) {
-      const cell = /** @type {Cell} */ ([x, y]);
-      if (!visible.has(String(cell))) continue;
-      ctx.fillStyle = corridors.has(String(cell)) ? '#fff' : '#dce6eb';
-      ctx.fillRect(x, y, 1, 1);
-    }
-  }
-  for (let y = 0; y <= data.height; y++) {
-    for (let x = 0; x <= data.width; x++) {
-      if (x < data.width) {
-        drawBoundary(ctx, [x, y - 1], [x, y], [[x, y], [x + 1, y]], corridors);
-      }
-      if (y < data.height) {
-        drawBoundary(ctx, [x - 1, y], [x, y], [[x, y], [x, y + 1]], corridors);
-      }
-    }
-  }
-}
-
-/**
- * Draw a filled polygon path in grid coordinates.
- * @param {CanvasRenderingContext2D} ctx
- * @param {Cell[]} points
- * @param {string} fill
- * @param {string} ink
- * @param {number} [width]
- * @returns {void}
- */
-function polygon(ctx, points, fill, ink, width = 0.06) {
-  ctx.beginPath();
-  ctx.moveTo(...points[0]);
-  for (const point of points.slice(1)) ctx.lineTo(...point);
-  ctx.closePath();
-  ctx.fillStyle = fill;
-  ctx.fill();
-  ctx.strokeStyle = ink;
-  ctx.lineWidth = width;
-  ctx.lineJoin = 'round';
-  ctx.stroke();
-}
-
-/**
- * Draw the orientation landmark above start (matches media/landmark-*.svg).
- * Circle = teal bullseye (left); diamond = coral diamond (right).
- * @param {CanvasRenderingContext2D} ctx
- * @param {PlayTrial['symbol']} symbol
- * @returns {void}
- */
-function drawSymbol(ctx, symbol) {
-  const [x, y] = center([data.start[0], data.start[1] - 1]);
-  if (symbol === 'circle') {
-    disk(ctx, [x, y], 0.28, '#0f766e', '#143243', 0.07);
-    ctx.beginPath();
-    ctx.arc(x, y, 0.15, 0, Math.PI * 2);
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 0.07;
-    ctx.stroke();
-    disk(ctx, [x, y], 0.055, '#ffffff', '#ffffff', 0.02);
-    return;
-  }
-  polygon(
-    ctx,
-    [
-      [x, y - 0.3],
-      [x + 0.3, y],
-      [x, y + 0.3],
-      [x - 0.3, y],
-    ],
-    '#c2410c',
-    '#143243',
-    0.07,
-  );
-  polygon(
-    ctx,
-    [
-      [x, y - 0.14],
-      [x + 0.14, y],
-      [x, y + 0.14],
-      [x - 0.14, y],
-    ],
-    '#fdba74',
-    '#fdba74',
-    0.02,
-  );
-}
-
-/**
- * Draw the beacon star on a wall boundary without opening it.
- * @param {CanvasRenderingContext2D} ctx
- * @param {Edge} beacon
- * @returns {void}
- */
-function drawBeacon(ctx, beacon) {
-  const [a, b] = beacon.map(center);
-  const x = (a[0] + b[0]) / 2;
-  const y = (a[1] + b[1]) / 2;
-  const tips = 5;
-  const outer = 0.28;
-  const inner = 0.12;
-  /** @type {Cell[]} */
-  const points = [];
-  for (let i = 0; i < tips * 2; i += 1) {
-    const radius = i % 2 === 0 ? outer : inner;
-    const angle = -Math.PI / 2 + (i * Math.PI) / tips;
-    points.push([x + Math.cos(angle) * radius, y + Math.sin(angle) * radius]);
-  }
-  polygon(ctx, points, color('--beacon'), '#7c2d12', 0.055);
-  disk(ctx, [x, y], 0.06, '#fff7ed', '#7c2d12', 0.03);
-}
-
-/**
- * Draw endpoint labels when their cells are visible.
  * @param {CanvasRenderingContext2D} ctx
  * @param {Cell} cell
- * @param {'S' | 'G'} label
- * @returns {void}
+ * @param {string} fill
+ */
+function fillCell(ctx, cell, fill) {
+  const pad = 0.08;
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+  ctx.roundRect(cell[0] + pad, cell[1] + pad, 1 - pad * 2, 1 - pad * 2, 0.16);
+  ctx.fill();
+}
+
+/** @param {CanvasRenderingContext2D} ctx */
+function drawBoard(ctx) {
+  const trial = currentTrial();
+  ctx.fillStyle = color('--wall');
+  ctx.fillRect(0, 0, data.width, data.height);
+  for (let y = 0; y < data.height; y += 1) {
+    for (let x = 0; x < data.width; x += 1) fillCell(ctx, [x, y], '#1c2c3a');
+  }
+  if (!showingFlash) return;
+  const ink = color(`--${trial.path_color}`);
+  for (const cell of trial.learned_route) fillCell(ctx, cell, ink);
+  for (const cell of trial.novel_route ?? []) fillCell(ctx, cell, color('--novel'));
+}
+
+/**
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {Cell} cell
+ * @param {string} label
  */
 function drawEndpoint(ctx, cell, label) {
-  if (!visible.has(String(cell))) return;
   const point = center(cell);
   const isStart = label === 'S';
-  disk(ctx, point, 0.29, isStart ? '#24455d' : '#fff', '#24455d');
+  disk(ctx, point, 0.28, isStart ? '#24455d' : '#fff', '#24455d');
   ctx.fillStyle = isStart ? '#fff' : '#24455d';
   ctx.font = '700 0.36px system-ui';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(label, ...point);
+  ctx.fillText(label, point[0], point[1]);
 }
 
-/**
- * Draw training guidance for the learned route without unlocking walls.
- * @param {CanvasRenderingContext2D} ctx
- * @param {PlayTrial} trial
- * @returns {void}
- */
-function drawGuidance(ctx, trial) {
-  if (trial.guidance === 'none') return;
-  const route =
-    trial.guidance === 'fade' ? trial.learned_route.slice(0, 3) : trial.learned_route;
-  if (route.length < 2) return;
-  const visibleRoute = route.filter((cell) => visible.has(String(cell)));
-  if (visibleRoute.length < 2) return;
-  stroke(ctx, visibleRoute.map(center), '#007e70', trial.guidance === 'fade' ? 0.08 : 0.14);
-}
-
-/**
- * Draw the participant marker on the current cell.
- * @param {CanvasRenderingContext2D} ctx
- * @returns {void}
- */
-function drawPlayer(ctx) {
-  disk(ctx, center(position), 0.22, color('--player'), '#6b2e10', 0.06);
-}
-
-/**
- * Redraw the playable board.
- * @returns {void}
- */
 function redraw() {
-  const trial = currentTrial();
+  if (cardPending) return;
   const bounds = canvas.getBoundingClientRect();
   const scale = window.devicePixelRatio || 1;
   canvas.width = Math.round(bounds.width * scale);
   canvas.height = Math.round(bounds.height * scale);
   const ctx = canvas.getContext('2d');
   const size = Math.min(
-    (canvas.width - 18 * scale) / data.width,
-    (canvas.height - 18 * scale) / data.height,
+    (canvas.width - 12 * scale) / data.width,
+    (canvas.height - 12 * scale) / data.height,
   );
   if (!ctx || size <= 0) return;
-
-  ctx.fillStyle = color('--fog');
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = color('--wall');
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.translate((canvas.width - data.width * size) / 2, (canvas.height - data.height * size) / 2);
   ctx.scale(size, size);
-
   drawBoard(ctx);
-  drawGuidance(ctx, trial);
   drawEndpoint(ctx, data.start, 'S');
   drawEndpoint(ctx, data.goal, 'G');
-  // Cues stay on screen only while their cells remain in the revealed fog set.
-  if (visible.has(String(data.start))) drawSymbol(ctx, trial.symbol);
-  if (
-    trial.beacon &&
-    (visible.has(String(trial.beacon[0])) || visible.has(String(trial.beacon[1])))
-  ) {
-    drawBeacon(ctx, trial.beacon);
-  }
-  drawPlayer(ctx);
+  disk(ctx, center(position), 0.2, color('--player'), '#6b2e10');
 }
 
-/**
- * Refresh status text and the running trial log preview.
- * @returns {void}
- */
 function updateHud() {
   const trial = currentTrial();
-  const cueParts = [
-    trial.kind ? `Cue ${trial.kind}` : null,
-    trial.landmark ? `${trial.landmark} beacon` : null,
-    trial.timed ? `timed${trial.deadline_ms ? ` ${trial.deadline_ms}ms` : ''}` : 'untimed',
-    trial.guidance !== 'none' ? `guidance ${trial.guidance}` : null,
-    trial.symbol,
-  ].filter(Boolean);
-  byId('trial-meta').textContent =
-    `Trial ${trialIndex + 1} of ${data.trials.length} · ${trial.label} · ${cueParts.join(' · ')}`;
-  if (trialDone) {
+  byId('trial-meta').textContent = `Trial ${trialIndex + 1} of ${data.trials.length}`;
+  if (cardPending) {
+    byId('status').textContent = 'Read the card, then continue.';
+  } else if (trialDone) {
+    const more = trialIndex + 1 < data.trials.length;
+    byId('status').textContent = timedOut
+      ? (more ? "Time's up." : 'Session complete.')
+      : (more ? 'Goal reached.' : 'Session complete.');
+  } else if (showingFlash) {
     byId('status').textContent =
-      firstChoice === 'timeout'
-        ? 'First-move deadline missed. Press Space / Next trial or Restart.'
-        : position[0] === data.goal[0] && position[1] === data.goal[1]
-          ? `Goal reached. First choice: ${firstChoice ?? 'none'}; later continuation: ${laterContinuation}. Press Space for the next trial.`
-          : 'Trial ended. Press Space for the next trial.';
-  } else if (trial.guidance === 'full') {
-    byId('status').textContent = 'Follow the guided learned route. Symbol maps to the first turn.';
-  } else if (trial.guidance === 'fade') {
-    byId('status').textContent = 'Guidance is fading. Continue the learned route from the symbol.';
+      trial.stage === 'practice'
+        ? `Study the ${trial.path_color} path`
+        : 'Look at both routes';
+  } else if (trial.stage === 'practice') {
+    byId('status').textContent = `Walk the ${trial.path_color} path`;
   } else {
-    byId('status').textContent = 'Find the goal. Only open corridors are walkable.';
+    byId('status').textContent = 'Go to the finish';
   }
-  nextButton.disabled = !(trialDone && trialIndex + 1 < data.trials.length);
 }
 
 /**
- * Append one attempted-move row for CSV / JSON export.
- * @param {Partial<MoveRow> & {event: MoveRow['event'], legal: boolean}} fields
- * @returns {void}
+ * @param {Record<string, unknown>} fields
  */
 function recordMove(fields) {
   const trial = currentTrial();
@@ -549,87 +326,329 @@ function recordMove(fields) {
     trialIndex,
     trialAttempt,
     label: trial.label,
-    kind: trial.kind,
-    landmark: trial.landmark,
-    timed: trial.timed,
+    stage: trial.stage,
+    pathColor: trial.path_color,
     guidance: trial.guidance,
     moveIndex,
-    event: fields.event,
-    tMs: fields.tMs ?? null,
-    fromX: fields.fromX ?? position[0],
-    fromY: fields.fromY ?? position[1],
+    event: 'move',
+    fromX: fields.fromX,
+    fromY: fields.fromY,
     toX: fields.toX ?? null,
     toY: fields.toY ?? null,
     dx: fields.dx ?? null,
     dy: fields.dy ?? null,
     legal: fields.legal,
-    firstChoice: fields.firstChoice ?? null,
-    laterContinuation: fields.laterContinuation ?? null,
-    beaconVisibleAtJunction: fields.beaconVisibleAtJunction ?? null,
-    reachedGoal: fields.reachedGoal ?? false,
+    routeChoice,
+    firstStep,
+    reachedGoal: trialDone,
   });
 }
 
 /**
- * Commit the current trial into the session log.
- * @returns {void}
+ * @param {boolean} reachedGoal
  */
-function commitTrialLog() {
+function closeTrial(reachedGoal) {
+  clearResponseClock();
   const trial = currentTrial();
+  trialDone = true;
+  timedOut = !reachedGoal;
+  routeChoice = classifyRoute(path, trial);
   logs.push({
     trialIndex,
     label: trial.label,
-    kind: trial.kind,
-    landmark: trial.landmark,
-    timed: trial.timed,
-    firstChoice,
-    firstChoiceRtMs,
-    laterContinuation,
-    beaconVisibleAtJunction,
-    path: path.map((cell) => /** @type {Cell} */ ([...cell])),
-    reachedGoal: position[0] === data.goal[0] && position[1] === data.goal[1],
+    stage: trial.stage,
+    path_color: trial.path_color,
+    guidance: trial.guidance,
+    learned_route: trial.learned_route,
+    novel_route: trial.novel_route,
+    edges: trial.edges,
+    routeChoice,
+    firstStep,
+    path: path.map((cell) => [...cell]),
+    reachedGoal,
   });
-  if (logs.length >= data.trials.length) renderSessionReport();
+  updateHud();
   void persistSession();
+  const finishedIndex = trialIndex;
+  if (trialIndex + 1 >= data.trials.length) {
+    renderReport();
+    return;
+  }
+  advanceTimer = window.setTimeout(() => {
+    advanceTimer = null;
+    if (trialIndex !== finishedIndex || !trialDone) return;
+    goNext();
+  }, 800);
+}
+
+function finishTrial() {
+  closeTrial(true);
+}
+
+function expireTrial() {
+  if (!sessionStarted || cardPending || showingFlash || trialDone) return;
+  paintClock(0);
+  closeTrial(false);
+}
+
+function clearAdvance() {
+  if (advanceTimer !== null) {
+    window.clearTimeout(advanceTimer);
+    advanceTimer = null;
+  }
+}
+
+function clearResponseClock() {
+  if (responseTimer !== null) {
+    window.clearTimeout(responseTimer);
+    responseTimer = null;
+  }
+  if (responseFrame !== null) {
+    window.cancelAnimationFrame(responseFrame);
+    responseFrame = null;
+  }
+}
+
+/** @param {number} secondsLeft */
+function paintClock(secondsLeft) {
+  const value = byId('clock-value');
+  value.textContent = String(Math.max(0, secondsLeft));
+  value.classList.toggle('low', secondsLeft > 0 && secondsLeft <= 3);
+}
+
+function holdClock() {
+  clearResponseClock();
+  paintClock(10);
+  byId('clock-caption').textContent = 'This trial';
+}
+
+function startResponseClock() {
+  clearResponseClock();
+  const deadline = performance.now() + RESPONSE_MS;
+  const tick = () => {
+    if (trialDone) return;
+    const leftMs = deadline - performance.now();
+    if (leftMs <= 0) {
+      paintClock(0);
+      return;
+    }
+    paintClock(Math.ceil(leftMs / 1000));
+    responseFrame = window.requestAnimationFrame(tick);
+  };
+  tick();
+  responseTimer = window.setTimeout(() => {
+    responseTimer = null;
+    expireTrial();
+  }, RESPONSE_MS);
+}
+
+function clearFlash() {
+  if (flashTimer !== null) {
+    window.clearTimeout(flashTimer);
+    flashTimer = null;
+  }
+  showingFlash = false;
+  const bar = byId('flash-bar');
+  const fill = byId('flash-bar-fill');
+  bar.hidden = true;
+  fill.style.transition = 'none';
+  fill.style.width = '0';
+  holdClock();
+}
+
+function startFlash() {
+  const trial = currentTrial();
+  const ms = trial.display_ms || (trial.stage === 'practice' ? 4000 : 3000);
+  showingFlash = true;
+  const bar = byId('flash-bar');
+  const fill = byId('flash-bar-fill');
+  bar.hidden = false;
+  fill.style.transition = 'none';
+  fill.style.width = '100%';
+  window.requestAnimationFrame(() => {
+    fill.style.transition = `width ${ms}ms linear`;
+    fill.style.width = '0%';
+  });
+  updateHud();
+  redraw();
+  flashTimer = window.setTimeout(() => {
+    flashTimer = null;
+    showingFlash = false;
+    bar.hidden = true;
+    startResponseClock();
+    updateHud();
+    redraw();
+    canvas.focus();
+  }, ms);
+}
+
+function undoMove() {
+  if (!sessionStarted || cardPending || showingFlash || trialDone || path.length < 2) return;
+  const current = path[path.length - 1];
+  const previous = path[path.length - 2];
+  path.pop();
+  position = [...previous];
+  recordMove({
+    fromX: current[0],
+    fromY: current[1],
+    toX: previous[0],
+    toY: previous[1],
+    dx: previous[0] - current[0],
+    dy: previous[1] - current[1],
+    legal: true,
+  });
+  redraw();
+  updateHud();
 }
 
 /**
- * Build the JSON payload shared by download and server save.
- * @returns {{
- *   seed: string,
- *   participantIndex: string,
- *   phase: string,
- *   clientSessionId: string,
- *   completed: boolean,
- *   trials: TrialLog[],
- *   moves: MoveRow[],
- *   analysis: object | null
- * }}
+ * @param {number} dx
+ * @param {number} dy
  */
+function tryMove(dx, dy) {
+  if (!sessionStarted || cardPending || showingFlash || trialDone) return;
+  const trial = currentTrial();
+  const next = /** @type {Cell} */ ([position[0] + dx, position[1] + dy]);
+  const previous = path.length >= 2 ? path[path.length - 2] : null;
+  if (previous && previous[0] === next[0] && previous[1] === next[1]) {
+    undoMove();
+    return;
+  }
+  const onBoard = next[0] >= 0 && next[1] >= 0 && next[0] < data.width && next[1] < data.height;
+  const revisited = path.some((cell) => cell[0] === next[0] && cell[1] === next[1]);
+  const legal = onBoard && canMove(position, next) && !revisited;
+  if (!legal) {
+    recordMove({
+      fromX: position[0],
+      fromY: position[1],
+      toX: next[0],
+      toY: next[1],
+      dx,
+      dy,
+      legal: false,
+    });
+    byId('status').textContent = onBoard ? 'That square is already used.' : 'That way is off the board.';
+    return;
+  }
+  position = next;
+  path.push([...next]);
+  if (!firstStep) firstStep = classifyFirstStep(next, trial);
+  const reached = next[0] === data.goal[0] && next[1] === data.goal[1];
+  if (reached) trialDone = true;
+  routeChoice = reached ? classifyRoute(path, trial) : null;
+  recordMove({
+    fromX: position[0] - dx,
+    fromY: position[1] - dy,
+    toX: next[0],
+    toY: next[1],
+    dx,
+    dy,
+    legal: true,
+  });
+  redraw();
+  if (reached) finishTrial();
+  else updateHud();
+}
+
+function showCard(trial) {
+  cardPending = true;
+  byId('card-title').textContent = trial.card_title ?? '';
+  byId('card-body').textContent = trial.card_body ?? '';
+  card.hidden = false;
+  boardWrap.hidden = true;
+  updateHud();
+}
+
+function beginTrial() {
+  const trial = currentTrial();
+  trialAttempt += 1;
+  moveIndex = 0;
+  position = [...data.start];
+  path = [[...data.start]];
+  trialDone = false;
+  timedOut = false;
+  routeChoice = null;
+  firstStep = null;
+  loadOpenEdges(trial);
+  clearAdvance();
+  clearFlash();
+  if (trial.card_title) showCard(trial);
+  else {
+    cardPending = false;
+    card.hidden = true;
+    boardWrap.hidden = false;
+    startFlash();
+    canvas.focus();
+  }
+}
+
+function dismissCard() {
+  if (!cardPending) return;
+  cardPending = false;
+  card.hidden = true;
+  boardWrap.hidden = false;
+  startFlash();
+  canvas.focus();
+}
+
+function goNext() {
+  if (!sessionStarted || cardPending || !trialDone || trialIndex + 1 >= data.trials.length) return;
+  trialIndex += 1;
+  beginTrial();
+}
+
+function restartTrial() {
+  if (!sessionStarted || cardPending) return;
+  beginTrial();
+}
+
+function applyParticipantTsn() {
+  intakeError.textContent = '';
+  const raw = tsnInput.value.trim();
+  if (!/^\d{9}$/.test(raw)) {
+    intakeError.textContent =
+      raw === '' ? 'Enter your Participant TSN to begin.' : 'Participant TSN must be a 9-digit number.';
+    tsnInput.focus();
+    return false;
+  }
+  const keys = Object.keys(data.schedulesByIndex).sort((a, b) => Number(a) - Number(b));
+  if (keys.length === 0) {
+    intakeError.textContent = 'No schedules are embedded in this export.';
+    return false;
+  }
+  const slot = keys[Number(BigInt(raw) % BigInt(keys.length))];
+  const schedule = data.schedulesByIndex[slot];
+  if (!schedule || schedule.length === 0) {
+    intakeError.textContent = `No schedule for counterbalance slot ${slot}.`;
+    return false;
+  }
+  data.participantIndex = raw;
+  data.trials = schedule;
+  return true;
+}
+
+function startSession() {
+  if (sessionStarted) return;
+  if (!applyParticipantTsn()) return;
+  sessionStarted = true;
+  tsnInput.disabled = true;
+  instructions.hidden = true;
+  play.hidden = false;
+  beginTrial();
+}
+
+function renderReport() {
+  const report = byId('report');
+  if (logs.length < data.trials.length) {
+    report.classList.remove('visible');
+    return;
+  }
+  report.textContent = 'Session complete.';
+  report.classList.add('visible');
+}
+
 function buildSessionPayload() {
   const completed = logs.length >= data.trials.length && data.trials.length > 0;
-  /** @type {object | null} */
-  let analysis = null;
-  if (completed) {
-    const probes = logs.filter(
-      (row) =>
-        row.kind === 'symbol-only' ||
-        row.kind === 'aligned' ||
-        row.kind === 'conflicting',
-    );
-    const probeRts = probes
-      .map((row) => row.firstChoiceRtMs)
-      .filter(/** @returns {value is number} */ (value) => typeof value === 'number');
-    analysis = {
-      byCueKind: summarizeChoices(probes, 'kind'),
-      byLandmark: summarizeChoices(
-        logs.filter((row) => row.landmark !== null),
-        'landmark',
-      ),
-      laterContinuations: summarizeContinuations(logs, 'kind'),
-      calibratedDeadlineMs: calibrateDeadline(probeRts),
-    };
-  }
   return {
     seed: data.seed,
     participantIndex: data.participantIndex,
@@ -638,15 +657,13 @@ function buildSessionPayload() {
     completed,
     trials: logs,
     moves: moveRows,
-    analysis,
+    analysis: completed ? { routeChoices: logs.map((row) => row.routeChoice) } : null,
   };
 }
 
 /**
- * Update the autosave status line under the maze.
  * @param {string} message
  * @param {'ok' | 'err' | ''} kind
- * @returns {void}
  */
 function setSaveStatus(message, kind = '') {
   saveStatus.textContent = message;
@@ -654,24 +671,14 @@ function setSaveStatus(message, kind = '') {
   if (kind) saveStatus.classList.add(kind);
 }
 
-/**
- * Upsert the current session log to /api/sessions when hosted.
- * Offline file:// exports keep local download only.
- * Do not use fetch keepalive here: browsers cap keepalive bodies at ~64 KiB,
- * and full move logs exceed that after a few trials.
- * @returns {Promise<void>}
- */
 async function persistSession() {
   if (!sessionStarted || logs.length === 0) return;
   if (window.location.protocol === 'file:') {
-    setSaveStatus('Offline export: use Download JSON/CSV to keep a local copy.', '');
+    setSaveStatus('This page is offline, so the session cannot be saved.', 'err');
     return;
   }
   const payload = buildSessionPayload();
-  setSaveStatus(
-    payload.completed ? 'Saving completed session…' : `Saving trial ${logs.length}…`,
-    '',
-  );
+  setSaveStatus(payload.completed ? 'Saving completed session…' : `Saving trial ${logs.length}…`, '');
   const run = async () => {
     try {
       const response = await fetch('/api/sessions', {
@@ -685,529 +692,29 @@ async function persistSession() {
           const errBody = /** @type {{ error?: string }} */ (await response.json());
           if (errBody && typeof errBody.error === 'string') detail = errBody.error;
         } catch {
-          /* ignore non-JSON error bodies */
+          /* ignore non-JSON bodies */
         }
         throw new Error(detail);
       }
-      const result = /** @type {{ id?: string }} */ (await response.json());
       setSaveStatus(
-        payload.completed
-          ? `Saved to database${result.id ? ` (${result.id.slice(0, 8)}…)` : ''}.`
-          : `Saved trial ${logs.length} of ${data.trials.length}.`,
+        payload.completed ? 'Saved to database.' : `Saved trial ${logs.length} of ${data.trials.length}.`,
         'ok',
       );
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
-      setSaveStatus(`Autosave failed: ${reason}. Download JSON as backup.`, 'err');
+      setSaveStatus(`Autosave failed: ${reason}.`, 'err');
     }
   };
   saveInFlight = (saveInFlight ?? Promise.resolve()).then(run, run);
   await saveInFlight;
 }
 
-/**
- * Count first-choice outcomes for one grouping key.
- * @param {TrialLog[]} rows
- * @param {string} groupKey
- * @returns {Record<string, {n: number, choices: Record<string, number>, meanRtMs: number | null}>}
- */
-/**
- * Bucket trial logs by a string field, defaulting missing values to unknown.
- * @param {TrialLog[]} rows
- * @param {string} groupKey
- * @returns {Record<string, TrialLog[]>}
- */
-function groupLogs(rows, groupKey) {
-  /** @type {Record<string, TrialLog[]>} */
-  const buckets = {};
-  for (const row of rows) {
-    const key = String(/** @type {Record<string, unknown>} */ (row)[groupKey] ?? 'unknown');
-    (buckets[key] ??= []).push(row);
-  }
-  return buckets;
-}
-
-/**
- * Aggregate first decisions and mean RT by cue or landmark group.
- * @param {TrialLog[]} rows
- * @param {string} groupKey
- * @returns {Record<string, {n: number, choices: Record<string, number>, meanRtMs: number | null}>}
- */
-function summarizeChoices(rows, groupKey) {
-  /** @type {Record<string, {n: number, choices: Record<string, number>, meanRtMs: number | null}>} */
-  const summary = {};
-  for (const [key, group] of Object.entries(groupLogs(rows, groupKey))) {
-    /** @type {Record<string, number>} */
-    const choices = {};
-    const times = [];
-    for (const item of group) {
-      const choice = item.firstChoice ?? 'none';
-      choices[choice] = (choices[choice] ?? 0) + 1;
-      if (typeof item.firstChoiceRtMs === 'number') times.push(item.firstChoiceRtMs);
-    }
-    summary[key] = {
-      n: group.length,
-      choices,
-      meanRtMs: times.length
-        ? Math.round(times.reduce((sum, value) => sum + value, 0) / times.length)
-        : null,
-    };
-  }
-  return summary;
-}
-
-/**
- * Count later-junction continuations separately from first moves.
- * @param {TrialLog[]} rows
- * @param {string} groupKey
- * @returns {Record<string, {n: number, continuations: Record<string, number>}>}
- */
-function summarizeContinuations(rows, groupKey) {
-  /** @type {Record<string, {n: number, continuations: Record<string, number>}>} */
-  const summary = {};
-  for (const [key, group] of Object.entries(groupLogs(rows, groupKey))) {
-    /** @type {Record<string, number>} */
-    const continuations = {};
-    for (const item of group) {
-      const value = item.laterContinuation ?? 'none';
-      continuations[value] = (continuations[value] ?? 0) + 1;
-    }
-    summary[key] = { n: group.length, continuations };
-  }
-  return summary;
-}
-
-/**
- * Suggest a first-move deadline from completed untimed probe RTs.
- * @param {number[]} times
- * @param {number} [percentile]
- * @param {number} [floorMs]
- * @returns {number | null}
- */
-function calibrateDeadline(times, percentile = 0.7, floorMs = 400) {
-  if (!times.length) return null;
-  const ordered = [...times].sort((a, b) => a - b);
-  const index = Math.min(
-    ordered.length - 1,
-    Math.max(0, Math.trunc(percentile * (ordered.length - 1))),
-  );
-  return Math.max(floorMs, ordered[index]);
-}
-
-/**
- * Show condition-level totals once every scheduled trial is logged.
- * @returns {void}
- */
-function renderSessionReport() {
-  const probes = logs.filter((row) =>
-    row.kind === 'symbol-only' || row.kind === 'aligned' || row.kind === 'conflicting',
-  );
-  const testTrials = logs.filter((row) => row.landmark !== null);
-  const timed = testTrials.filter((row) => row.timed);
-  const untimed = testTrials.filter((row) => !row.timed);
-  const landmarkKeys = [...new Set(testTrials.map((row) => String(row.landmark)))];
-  /** @type {Record<string, number | null>} */
-  const deltas = {};
-  for (const landmark of landmarkKeys) {
-    const timedRows = timed.filter((row) => String(row.landmark) === landmark);
-    const untimedRows = untimed.filter((row) => String(row.landmark) === landmark);
-    if (!timedRows.length || !untimedRows.length) {
-      deltas[landmark] = null;
-      continue;
-    }
-    const timedRate =
-      timedRows.filter((row) => row.firstChoice === 'learned').length / timedRows.length;
-    const untimedRate =
-      untimedRows.filter((row) => row.firstChoice === 'learned').length /
-      untimedRows.length;
-    deltas[landmark] = Math.round((timedRate - untimedRate) * 1000) / 1000;
-  }
-  const probeRts = probes
-    .map((row) => row.firstChoiceRtMs)
-    .filter(/** @returns {value is number} */ (value) => typeof value === 'number');
-  const report = {
-    byCueKind: summarizeChoices(probes, 'kind'),
-    byLandmark: summarizeChoices(testTrials, 'landmark'),
-    learnedChoiceDeltaByLandmark: deltas,
-    laterContinuations: summarizeContinuations(
-      testTrials.length ? testTrials : probes,
-      testTrials.length ? 'landmark' : 'kind',
-    ),
-    calibratedDeadlineMs: calibrateDeadline(probeRts),
-  };
-  const panel = byId('report');
-  panel.classList.add('visible');
-  panel.textContent = [
-    'Session report',
-    `First choices by cue: ${JSON.stringify(report.byCueKind)}`,
-    `First choices by landmark: ${JSON.stringify(report.byLandmark)}`,
-    `Timed − untimed learned delta: ${JSON.stringify(report.learnedChoiceDeltaByLandmark)}`,
-    `Later continuations: ${JSON.stringify(report.laterContinuations)}`,
-    `Calibrated deadline (ms): ${report.calibratedDeadlineMs ?? 'n/a'}`,
-  ].join('\n');
-}
-
-/**
- * Clear any pending first-move deadline timer.
- * @returns {void}
- */
-function clearDeadline() {
-  if (deadlineTimer !== null) {
-    window.clearTimeout(deadlineTimer);
-    deadlineTimer = null;
-  }
-}
-
-/**
- * End the trial on a missed first-move deadline.
- * @returns {void}
- */
-function onTimeout() {
-  if (trialDone || firstChoice !== null) return;
-  firstChoice = 'timeout';
-  firstChoiceRtMs =
-    cueShownAt === null ? null : Math.round(performance.now() - cueShownAt);
-  recordMove({
-    event: 'timeout',
-    legal: false,
-    tMs: firstChoiceRtMs,
-    fromX: position[0],
-    fromY: position[1],
-    firstChoice: 'timeout',
-  });
-  trialDone = true;
-  commitTrialLog();
-  updateHud();
-  redraw();
-}
-
-/**
- * Reset mutable state for the selected trial index.
- * @returns {void}
- */
-function beginTrial() {
-  const trial = currentTrial();
-  clearDeadline();
-  loadOpenEdges(trial);
-  trialAttempt += 1;
-  moveIndex = 0;
-  position = /** @type {Cell} */ ([...data.start]);
-  path = [/** @type {Cell} */ ([...data.start])];
-  visible = new Set(data.initialVisible.map(String));
-  firstChoice = null;
-  firstChoiceRtMs = null;
-  laterContinuation = 'none';
-  beaconVisibleAtJunction = null;
-  sawJunction = false;
-  trialDone = false;
-  // Deadline starts when cues appear and stops on the first legal move.
-  cueShownAt = performance.now();
-  if (trial.timed && trial.deadline_ms) {
-    deadlineTimer = window.setTimeout(onTimeout, trial.deadline_ms);
-  }
-  updateHud();
-  redraw();
-  canvas.focus();
-}
-
-/**
- * Attempt one cardinal step from the current cell.
- * @param {number} dx
- * @param {number} dy
- * @returns {void}
- */
-function tryMove(dx, dy) {
-  if (trialDone) return;
-  const trial = currentTrial();
-  const from = /** @type {Cell} */ ([...position]);
-  const next = /** @type {Cell} */ ([position[0] + dx, position[1] + dy]);
-  const tMs = cueShownAt === null ? null : Math.round(performance.now() - cueShownAt);
-  if (!canMove(position, next)) {
-    // Keep illegal attempts for wall-bump and timeout-pressure analyses.
-    recordMove({
-      event: 'move',
-      legal: false,
-      tMs,
-      fromX: from[0],
-      fromY: from[1],
-      toX: next[0],
-      toY: next[1],
-      dx,
-      dy,
-    });
-    updateHud();
-    return;
-  }
-
-  const leavingStart =
-    position[0] === data.start[0] && position[1] === data.start[1] && path.length === 1;
-  /** @type {FirstChoice | null} */
-  let moveFirstChoice = null;
-  if (leavingStart) {
-    clearDeadline();
-    firstChoice = classifyFirstChoice(next, trial);
-    firstChoiceRtMs = tMs;
-    moveFirstChoice = firstChoice;
-  }
-
-  /** @type {Continuation | null} */
-  let moveContinuation = null;
-  /** @type {boolean | null} */
-  let moveBeaconVisible = null;
-  const atJunction =
-    position[0] === trial.later_junction[0] && position[1] === trial.later_junction[1];
-  if (atJunction && !sawJunction) {
-    laterContinuation = classifyLaterContinuation(next, trial);
-    beaconVisibleAtJunction = Boolean(
-      trial.beacon &&
-        (visible.has(String(trial.beacon[0])) || visible.has(String(trial.beacon[1]))),
-    );
-    sawJunction = true;
-    moveContinuation = laterContinuation;
-    moveBeaconVisible = beaconVisibleAtJunction;
-  }
-
-  position = next;
-  path.push(/** @type {Cell} */ ([...next]));
-  visible.add(String(next));
-  const reachedGoal = next[0] === data.goal[0] && next[1] === data.goal[1];
-  recordMove({
-    event: 'move',
-    legal: true,
-    tMs,
-    fromX: from[0],
-    fromY: from[1],
-    toX: next[0],
-    toY: next[1],
-    dx,
-    dy,
-    firstChoice: moveFirstChoice,
-    laterContinuation: moveContinuation,
-    beaconVisibleAtJunction: moveBeaconVisible,
-    reachedGoal,
-  });
-
-  if (reachedGoal) {
-    trialDone = true;
-    commitTrialLog();
-  }
-  updateHud();
-  redraw();
-}
-
-/**
- * Advance to the next scheduled trial when the current one is finished.
- * @returns {void}
- */
-function goNext() {
-  if (!sessionStarted || !trialDone || trialIndex + 1 >= data.trials.length) return;
-  trialIndex += 1;
-  beginTrial();
-}
-
-/**
- * Restart the current trial without advancing the schedule.
- * @returns {void}
- */
-function restartTrial() {
-  if (!sessionStarted) return;
-  // Drop a partial log entry by not committing unfinished restarts.
-  beginTrial();
-}
-
-/**
- * Refresh the header once seed / phase / TSN are known.
- * @returns {void}
- */
-function updateSessionLabel() {
-  const tsn =
-    data.participantIndex === ''
-      ? 'enter Participant TSN'
-      : `Participant ${data.participantIndex}`;
-  byId('session').textContent = `Seed ${data.seed} · ${tsn} · Phase ${data.phase}`;
-}
-
-/**
- * Parse Participant TSN and bind a counterbalanced schedule.
- * TSN must be exactly nine digits; schedule selection uses
- * ``TSN % N`` over the embedded schedules (default N = 16).
- * @returns {boolean}
- */
-function applyParticipantTsn() {
-  intakeError.textContent = '';
-  const raw = tsnInput.value.trim();
-  if (raw === '') {
-    intakeError.textContent = 'Enter your Participant TSN to begin.';
-    tsnInput.focus();
-    return false;
-  }
-  if (!/^\d{9}$/.test(raw)) {
-    intakeError.textContent = 'Participant TSN must be a 9-digit number.';
-    tsnInput.focus();
-    return false;
-  }
-  const keys = Object.keys(data.schedulesByIndex).sort(
-    (a, b) => Number(a) - Number(b),
-  );
-  if (keys.length === 0) {
-    intakeError.textContent = 'No schedules are embedded in this export.';
-    tsnInput.focus();
-    return false;
-  }
-  const slot = keys[Number(BigInt(raw) % BigInt(keys.length))];
-  const schedule = data.schedulesByIndex[slot];
-  if (!schedule || schedule.length === 0) {
-    intakeError.textContent = `No schedule for counterbalance slot ${slot}.`;
-    tsnInput.focus();
-    return false;
-  }
-  data.participantIndex = raw;
-  data.trials = schedule;
-  updateSessionLabel();
-  return true;
-}
-
-/**
- * Leave the instruction page and start the first trial clock.
- * @returns {void}
- */
-function startSession() {
-  if (sessionStarted) return;
-  if (!applyParticipantTsn()) return;
-  sessionStarted = true;
-  tsnInput.disabled = true;
-  instructions.hidden = true;
-  play.hidden = false;
-  beginTrial();
-}
-
-/**
- * Escape one CSV field.
- * @param {string | number | boolean | null | undefined} value
- * @returns {string}
- */
-function csvField(value) {
-  if (value === null || value === undefined) return '';
-  const text = String(value);
-  return /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
-}
-
-/**
- * Build a CSV string with one row per attempted move.
- * @returns {string}
- */
-function movesCsv() {
-  const headers = [
-    'seed',
-    'participant_index',
-    'phase',
-    'trial_index',
-    'trial_attempt',
-    'label',
-    'kind',
-    'landmark',
-    'timed',
-    'guidance',
-    'move_index',
-    'event',
-    't_ms',
-    'from_x',
-    'from_y',
-    'to_x',
-    'to_y',
-    'dx',
-    'dy',
-    'legal',
-    'first_choice',
-    'later_continuation',
-    'beacon_visible_at_junction',
-    'reached_goal',
-  ];
-  const lines = [headers.join(',')];
-  for (const row of moveRows) {
-    lines.push(
-      [
-        row.seed,
-        row.participantIndex,
-        row.phase,
-        row.trialIndex,
-        row.trialAttempt,
-        row.label,
-        row.kind,
-        row.landmark,
-        row.timed,
-        row.guidance,
-        row.moveIndex,
-        row.event,
-        row.tMs,
-        row.fromX,
-        row.fromY,
-        row.toX,
-        row.toY,
-        row.dx,
-        row.dy,
-        row.legal,
-        row.firstChoice,
-        row.laterContinuation,
-        row.beaconVisibleAtJunction,
-        row.reachedGoal,
-      ]
-        .map(csvField)
-        .join(','),
-    );
-  }
-  return `${lines.join('\n')}\n`;
-}
-
-/**
- * Trigger a browser download for the given blob contents.
- * @param {Blob} blob
- * @param {string} filename
- * @returns {void}
- */
-function downloadBlob(blob, filename) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
-}
-
-/**
- * Download the completed decision log as JSON, including every move attempt.
- * @returns {void}
- */
-function downloadLog() {
-  const payload = buildSessionPayload();
-  downloadBlob(
-    new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }),
-    `maze-pilot-log-${data.seed}-${data.participantIndex}.json`,
-  );
-}
-
-/**
- * Download one CSV row per attempted move (legal and blocked).
- * @returns {void}
- */
-function downloadCsv() {
-  downloadBlob(
-    new Blob([movesCsv()], { type: 'text/csv;charset=utf-8' }),
-    `maze-pilot-moves-${data.seed}-${data.participantIndex}.csv`,
-  );
-}
-
-/**
- * Map keyboard input onto cardinal steps.
- * @param {KeyboardEvent} event
- * @returns {void}
- */
+/** @param {KeyboardEvent} event */
 function onKey(event) {
   if (!sessionStarted) return;
-  if (event.key === ' ' || event.code === 'Space') {
-    if (!trialDone || nextButton.disabled) return;
+  if (event.key === 'Backspace' || event.key === 'z' || event.key === 'Z') {
     event.preventDefault();
-    goNext();
+    undoMove();
     return;
   }
   const key = event.key.toLowerCase();
@@ -1225,15 +732,12 @@ function onKey(event) {
   const step = steps[key];
   if (!step) return;
   event.preventDefault();
-  tryMove(...step);
+  tryMove(step[0], step[1]);
 }
 
-updateSessionLabel();
 startButton.addEventListener('click', startSession);
-nextButton.addEventListener('click', goNext);
 restartButton.addEventListener('click', restartTrial);
-downloadButton.addEventListener('click', downloadLog);
-downloadCsvButton.addEventListener('click', downloadCsv);
+cardContinue.addEventListener('click', dismissCard);
 tsnInput.addEventListener('keydown', (event) => {
   if (event.key !== 'Enter') return;
   event.preventDefault();
@@ -1244,18 +748,13 @@ window.addEventListener('pagehide', () => {
   if (!sessionStarted || logs.length === 0) return;
   if (window.location.protocol === 'file:') return;
   const body = JSON.stringify(buildSessionPayload());
-  // sendBeacon / keepalive quota is ~64 KiB; skip unload flush when too large.
   if (body.length > 60_000) return;
   try {
-    navigator.sendBeacon(
-      '/api/sessions',
-      new Blob([body], { type: 'application/json' }),
-    );
+    navigator.sendBeacon('/api/sessions', new Blob([body], { type: 'application/json' }));
   } catch {
     /* best-effort only */
   }
 });
 new ResizeObserver(() => {
-  if (sessionStarted) redraw();
+  if (sessionStarted && !cardPending) redraw();
 }).observe(canvas);
-tsnInput.focus();

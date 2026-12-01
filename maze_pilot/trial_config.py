@@ -1,67 +1,41 @@
-"""Trial design knobs for the reflected-maze pilot.
+"""Trial design knobs for the flashed path-memory task.
 
-Change schedule sizes, deadlines, and cue balances here. Geometry constants
-(grid size, start/goal) stay in ``maze.py``. Narrative design notes live in
-``TRIAL_DESIGN.md``.
+Geometry and the three fixed routes stay in ``maze.py``. Narrative design
+notes live in ``TRIAL_DESIGN.md``.
 """
 
 from __future__ import annotations
 
 from typing import Literal
 
-type Side = Literal["left", "right"]
-type Symbol = Literal["circle", "diamond"]
-type ProbeKind = Literal["symbol-only", "aligned", "conflicting"]
-type Guidance = Literal["full", "fade"]
+type PathColor = Literal["green", "yellow", "red"]
+type Stage = Literal["practice", "test"]
 
-# --- Timing (playable export) -------------------------------------------------
-# Offline player times every first move. Override per export with --deadline-ms.
-DEFAULT_DEADLINE_MS = 800
-DEADLINE_CALIBRATION_PERCENTILE = 0.7
-DEADLINE_FLOOR_MS = 400
+PATH_COLORS: tuple[PathColor, ...] = ("green", "yellow", "red")
 
-# --- Maze fixtures used by schedules ------------------------------------------
-# Detour lengths map to shortcut savings of 6, 4, and 2 moves.
-DETOUR_LENGTHS: tuple[int, ...] = (1, 2, 3)
-LAYOUT_VARIANT_COUNT = 4
-TRAINING_DETOUR = 2
-TRAINING_VARIANT = 0
-PROBE_DETOUR = 2
-# Fading guidance shows this many cells of the learned route (includes start).
-FADE_GUIDANCE_PREFIX_CELLS = 3
+# Practice and test each show every color this many times.
+PRACTICE_REPEATS = 5
+TEST_TRIALS_PER_PATH = 5
 
-# --- Pilot phase --------------------------------------------------------------
-# Training: both reflections × each guidance level → 4 trials.
-TRAINING_GUIDANCES: tuple[Guidance, ...] = ("full", "fade")
-TRAINING_REFLECTIONS: tuple[bool, ...] = (False, True)
-# Cue probes: each kind × both orientations × this many replicates.
-PROBE_KINDS: tuple[ProbeKind, ...] = ("symbol-only", "aligned", "conflicting")
-PROBE_TRIALS_PER_ORIENTATION = 4
+# How long the path stays lit before the board goes dark.
+STUDY_MS = 4000
+FLASH_MS = 3000
 
-# --- Test phase ---------------------------------------------------------------
-# Each block: DETOUR_LENGTHS × BLOCK_TRIALS_PER_SAVINGS trials (default 6).
-BLOCK_TRIALS_PER_SAVINGS = 2
-
-# --- Playable export ----------------------------------------------------------
-# Offline HTML embeds schedules for indices 0 .. COUNT-1 so the intake form can
-# treat Participant TSN as the participant index (counterbalance groups of 16).
-PARTICIPANT_EXPORT_COUNT = 16
-
-# --- Cue mapping --------------------------------------------------------------
-SYMBOLS: dict[Side, Symbol] = {"left": "circle", "right": "diamond"}
-SIDES: tuple[Side, Side] = ("left", "right")
+# Offline HTML embeds one schedule per learning-order permutation.
+# The intake form selects one with TSN % COUNT.
+PARTICIPANT_EXPORT_COUNT = 6
 
 
-def training_trial_count() -> int:
-    """Return how many training trials the pilot schedule prepends."""
-    return len(TRAINING_GUIDANCES) * len(TRAINING_REFLECTIONS)
+def practice_trial_count() -> int:
+    """Return how many practice trials a session contains."""
+    return PRACTICE_REPEATS * len(PATH_COLORS)
 
 
-def probe_trial_count() -> int:
-    """Return total cue-probe trials per pilot session."""
-    return len(PROBE_KINDS) * 2 * PROBE_TRIALS_PER_ORIENTATION
+def test_trial_count() -> int:
+    """Return how many test trials a session contains."""
+    return TEST_TRIALS_PER_PATH * len(PATH_COLORS)
 
 
-def block_trial_count() -> int:
-    """Return trials in one test block."""
-    return len(DETOUR_LENGTHS) * BLOCK_TRIALS_PER_SAVINGS
+def session_trial_count() -> int:
+    """Return the full practice-plus-test length."""
+    return practice_trial_count() + test_trial_count()

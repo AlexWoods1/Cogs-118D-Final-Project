@@ -15,7 +15,7 @@ def load_session(path: str | Path) -> dict[str, Any]:
     """Load one maze-pilot session JSON into a dict.
 
     Paths may be absolute, relative to the process cwd, or a bare filename
-    under ``DATA_DIR`` (for example ``maze-pilot-log-42-999003.json``).
+    under ``DATA_DIR`` (for example ``maze-pilot-log-42-<TSN>.json``).
 
     Returns:
         Session fields such as ``participantIndex``, ``seed``, ``phase``,
@@ -131,13 +131,14 @@ def to_df(
 def choice_trials_from_sessions(
     sessions: Mapping[str, Any] | Sequence[Mapping[str, Any]],
     *,
-    state_key: str = "kind",
+    state_key: str = "path_color",
 ) -> tuple[list[tuple[int, int, float]], list[str]]:
-    """Convert logged first choices into ``(state, action, reward)`` trials.
+    """Convert logged test route choices into ``(state, action, reward)`` trials.
 
-    Skips timeouts and unknown choices. ``state_key`` selects the trial field
-    used as the discrete state (default ``kind``). Reward is ``1`` when the
-    trial reached the goal, else ``0``.
+    Practice trials are skipped. Test choices are the route taken after the flash.
+    ``mixed`` maps to ``other``. ``incomplete`` and unknown choices are skipped.
+    ``state_key`` selects the discrete state (default ``path_color``). Reward is
+    ``1`` when the committed route is the learned route, else ``0``.
 
     Returns:
         ``(trials, state_labels)`` where ``action`` indexes ``CHOICE_ACTIONS``
@@ -151,7 +152,11 @@ def choice_trials_from_sessions(
         for trial in session.get("trials") or []:
             if not isinstance(trial, Mapping):
                 continue
-            choice = trial.get("firstChoice")
+            if trial.get("stage") not in (None, "test"):
+                continue
+            choice = trial.get("routeChoice") or trial.get("route_choice")
+            if choice == "mixed":
+                choice = "other"
             if choice not in CHOICE_INDEX:
                 continue
             raw_state = trial.get(state_key)
@@ -161,6 +166,6 @@ def choice_trials_from_sessions(
             if label not in label_index:
                 label_index[label] = len(labels)
                 labels.append(label)
-            reward = 1.0 if trial.get("reachedGoal") else 0.0
+            reward = 1.0 if choice == "learned" else 0.0
             trials.append((label_index[label], CHOICE_INDEX[str(choice)], reward))
     return trials, labels

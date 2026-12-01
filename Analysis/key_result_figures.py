@@ -13,12 +13,8 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "Data"
 RESULTS = ROOT / "Results"
-PROBE_KINDS = ("symbol-only", "aligned", "conflicting")
-KIND_LABELS = {
-    "symbol-only": "Symbol only",
-    "aligned": "Aligned beacon",
-    "conflicting": "Conflicting beacon",
-}
+PROBE_KINDS = ("green", "yellow", "red")
+KIND_LABELS = {"green": "Green path", "yellow": "Yellow path", "red": "Red path"}
 
 
 def load_probes() -> list[dict]:
@@ -29,30 +25,33 @@ def load_probes() -> list[dict]:
             continue
         tsn = str(payload.get("participantIndex") or payload.get("participant_index"))
         for trial in payload.get("trials") or []:
-            if trial.get("kind") not in PROBE_KINDS:
+            if (
+                trial.get("stage") != "test"
+                or trial.get("path_color") not in PROBE_KINDS
+            ):
                 continue
             rows.append(
                 {
                     "tsn": tsn,
-                    "kind": trial["kind"],
-                    "choice": trial.get("firstChoice") or "none",
-                    "rt": trial.get("firstChoiceRtMs"),
+                    "kind": trial["path_color"],
+                    "choice": trial.get("routeChoice")
+                    or trial.get("route_choice")
+                    or "none",
+                    "rt": None,
                 }
             )
     return rows
 
 
 def figure_cue_effect(probes: list[dict], path: Path) -> None:
-    """Key result 1: cue type shifts learned vs shortcut first choices."""
+    """Key result 1: path color shifts learned vs novel route choices."""
     learned_rates = []
     shortcut_rates = []
     for kind in PROBE_KINDS:
         subset = [row for row in probes if row["kind"] == kind]
         n = len(subset) or 1
         learned_rates.append(sum(1 for row in subset if row["choice"] == "learned") / n)
-        shortcut_rates.append(
-            sum(1 for row in subset if row["choice"] == "shortcut") / n
-        )
+        shortcut_rates.append(sum(1 for row in subset if row["choice"] == "novel") / n)
 
     x = np.arange(len(PROBE_KINDS))
     width = 0.36
@@ -70,7 +69,7 @@ def figure_cue_effect(probes: list[dict], path: Path) -> None:
         x + width / 2,
         shortcut_rates,
         width,
-        label="Shortcut",
+        label="Novel route",
         color="#1f77b4",
         edgecolor="#222222",
         linewidth=0.5,
@@ -106,9 +105,9 @@ def figure_individual_strategies(probes: list[dict], path: Path) -> None:
         counts = Counter(row["choice"] for row in by_tsn[tsn])
         n = len(by_tsn[tsn]) or 1
         learned.append(counts.get("learned", 0) / n)
-        shortcut.append(counts.get("shortcut", 0) / n)
-        other.append(counts.get("other", 0) / n)
-        timeout.append(counts.get("timeout", 0) / n)
+        shortcut.append(counts.get("novel", 0) / n)
+        other.append(counts.get("mixed", 0) / n)
+        timeout.append(counts.get("incomplete", 0) / n)
         dominant, n_dom = counts.most_common(1)[0]
         tick_labels.append(f"TSN {tsn}\n{dominant} {n_dom}/{n}")
 
@@ -117,9 +116,9 @@ def figure_individual_strategies(probes: list[dict], path: Path) -> None:
     bottoms = np.zeros(len(tsns))
     layers = [
         ("Learned", learned, "#2ca02c"),
-        ("Shortcut", shortcut, "#1f77b4"),
-        ("Other", other, "#d62728"),
-        ("Timeout", timeout, "#7f7f7f"),
+        ("Novel", shortcut, "#1f77b4"),
+        ("Mixed", other, "#d62728"),
+        ("Incomplete", timeout, "#7f7f7f"),
     ]
     for label, heights, color in layers:
         ax.bar(

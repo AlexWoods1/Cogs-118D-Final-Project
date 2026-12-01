@@ -1,120 +1,65 @@
-# Reflected maze — trial design
+# Green/red path maze — trial design
 
-Hand this to anyone running or coding the pilot. It covers the study question, maze rules, schedules, cues, and scoring — not repo setup.
+Hand this to anyone running or coding the session. It covers the study question, maze rules, schedules, and scoring.
 
 ## Study question
 
-Does **time pressure** increase **learned-route** first choices more when a **beacon** reliably points to the learned side than when the beacon is random?
+After practicing one colored route, do participants take that route again when the color is gone and a new corridor to the goal is also open?
 
-Planned test conditions cross two factors:
-
-| Factor | Levels |
-| --- | --- |
-| Landmark reliability | **Informative** (beacon on learned side) vs **uninformative** (beacon left/right independent of learning) |
-| First-move pressure | **Timed** vs **untimed** (design factor in the generator) |
-
-The **orientation symbol** is available in every condition.
-
-> **Playable export note:** the offline player currently times **every** first move (default **800 ms**, override with `--deadline-ms`). Generator JSON still labels which test *blocks* were designed as timed vs untimed for analysis.
+Green is the short route. Red is the long route. Each trial presents exactly one of them.
 
 ## Maze geometry
 
-- Grid: **13 × 9** cells. Coordinates are zero-based `[column, row]` from the **top left**.
-- **S** (start) = `[6, 2]`, **G** (goal) = `[6, 7]`. Both sit on the vertical reflection axis.
-- At S, legal first moves are **left**, **right**, and **down** (center shortcut entry).
-- Movement uses undirected **open edges** only. The beacon is drawn on a **wall** boundary and never opens a corridor.
-- Initial fog / visible cells are mirror-symmetric so the starting view does not reveal reflection.
-- An opening is visible at start if at least one endpoint is in `initial_visible_cells`.
+- Grid: **6 × 6** cells. Coordinates are zero-based `[column, row]` from the **top left**.
+- **S** (start) = `[0, 5]` (bottom left). **G** (goal) = `[5, 0]` (top right).
+- The board is fully walkable. A path is a flash, not a walled corridor. After the flash the cells go dark.
+- Backspace, or a step back onto the previous cell, undoes a move. A cell cannot be revisited.
 
-## What participants learn
+## Routes
 
-- Each layout has a **learned side route** from S to G (longer than the center shortcut).
-- **Teal circle** (bullseye) = learned first turn **left**; **coral diamond** = learned first turn **right**.
-- The **beacon** is an amber star on a wall boundary (never opens a corridor). Reference art lives in [`media/`](media/).
-- Training shows the learned path (full guidance, then fading).
-- A **later junction** on the learned route has an equally short alternative, so you can score “kept going on the trained continuation” separately from “took the learned first turn.”
+These are the Path Memory Task routes. Each is 10 moves, only up or right.
 
-## Schedules
+| Color | Turns | Moves from the start |
+| --- | ---: | --- |
+| Green | 1 | `UUUUURRRRR` |
+| Yellow | 3 | `RRUUURRRUU` |
+| Red | 7 | `RUURURRURU` |
 
-Numeric schedule knobs (deadline, trial counts, detours, calibration) live in
-[`maze_pilot/trial_config.py`](maze_pilot/trial_config.py). Edit that file to
-change pilot/test lengths or the default first-move deadline.
+## Practice
 
-### Seed and participant index
+Five repeats of each color. `participant_index % 6` picks which of the six color orders comes first.
 
-- Schedules are deterministic given `--seed` and zero-based participant index.
-- The playable HTML start form collects **Participant TSN** (exactly nine digits)
-  and selects a schedule with `TSN % N` over the embedded slots (default `0`–`15`;
-  override with `--participant-count`). The raw TSN is what gets saved in the log.
-- Indices in groups of **16** counterbalance **block order** and **layout variant** assignment.
+- The path flashes for **4000 ms**, then the board goes dark.
+- A **10 second** timer beside the board starts when the path disappears. It resets every trial. The trial ends at the goal or at zero.
+- The participant walks the route from memory.
+- The first trial of a color shows a card, then the flash starts.
 
-### Pilot phase (`--phase pilot`)
+## Test
 
-Used to train and probe cues (and to calibrate deadlines from untimed RTs when you collect them).
+Five trials of each color, in a different order from practice.
 
-1. **Training (4 trials)**  
-   Both reflections × full guidance, then both reflections × fading guidance.
-2. **Cue probes (24 trials)**  
-   Three kinds × balanced reflections:
-   - **symbol-only** — no beacon  
-   - **aligned** — beacon on the learned side  
-   - **conflicting** — beacon on the opposite side  
+- The learned path and one new path flash together for **3000 ms**. The learned path keeps its color. The new path is blue.
+- Then the board goes dark and the same **10 second** per-trial timer starts. Either route may be walked. The trial ends at the goal or at zero.
+- The new path is also 10 up-or-right moves. It shares no cells with the learned path except S and G, so the first step differs. It changes every trial.
 
-   Four trials per kind × reflection. Probe order is shuffled per session.
+## Schedule
 
-### Test phase (`--phase test`)
+Knobs live in [`maze_pilot/trial_config.py`](maze_pilot/trial_config.py): `PRACTICE_REPEATS = 5`, `TEST_TRIALS_PER_PATH = 5`, `STUDY_MS = 4000`, `FLASH_MS = 3000`, `PARTICIPANT_EXPORT_COUNT = 6`.
 
-Four blocks (one per landmark × timing design cell). Each block has **6 trials**, two at each shortcut-savings level:
+- Schedules are deterministic given `--seed` and participant index.
+- The playable page collects a nine-digit TSN and selects a slot with `TSN % 6`. The raw TSN is stored.
 
-| Detour length | Shortcut savings (moves) |
-| ---: | ---: |
-| 1 | 6 |
-| 2 | 4 |
-| 3 | 2 |
+## Scoring
 
-Each trial draws reflection independently. Informative blocks put the beacon on the learned side; uninformative blocks sample beacon side at random.
+Out-and-back dead-end trips are stripped before the route is classified.
 
-## Scoring fields (use these; do not reinvent)
-
-| Field | Meaning |
+| `route_choice` | Meaning |
 | --- | --- |
-| `learned_side` | `"left"` or `"right"` — first learned turn in participant coordinates |
-| `orientation_symbol` | `"circle"` or `"diamond"` |
-| `beacon_side` / `beacon_edge` | Cue placement (or null) |
-| `learned_route` | Cell sequence for the trained path |
-| `later_junction` | Cell where continuation vs alternate is scored |
-| `shortcut_savings` | Learned-route length minus shortest path length |
-| First leave-S choice | `learned` · `shortcut` (center) · `other` · `timeout` |
-| Later continuation | `learned` · `alternate` · `none` (first departure from the junction along the learned route) |
+| `learned` | Remaining walk equals the presented route |
+| `novel` | Remaining walk equals the test novel route |
+| `mixed` | Reached G some other way |
+| `incomplete` | Did not reach G |
 
-Deadline (when timed): starts when cues appear; stops on the **first legal** move.
+Practice can only be `learned` or `incomplete`. `first_step` is `learned`, `novel`, or `dead_end`.
 
-## What to run (teammates)
-
-```sh
-# Inspect JSON schedules
-uv run python -m maze_pilot.maze_trials --seed 42 --participant-index 0
-uv run python -m maze_pilot.maze_trials --seed 42 --participant-index 0 --phase pilot
-
-# Offline layout preview
-uv run python -m maze_pilot.maze_viz --seed 42 --participant-index 0
-# → open build/maze-preview.html
-
-# Playable session (all first moves timed by default)
-uv run python -m maze_pilot.pilot_play --seed 42 --participant-index 0 --phase pilot
-uv run python -m maze_pilot.pilot_play --seed 42 --participant-index 0 --phase test --deadline-ms 800
-# → open build/maze-pilot.html
-
-# Analyze a downloaded play log
-uv run python -m maze_pilot.pilot_play --analyze path/to/maze-pilot-log.json
-```
-
-Controls in the player: **arrow keys / WASD**, then **Next trial**. Download **JSON** (trial summaries + moves) or **CSV** (one row per attempted move).
-
-## Design invariants (quick check)
-
-- S and G fixed under left–right reflection.
-- Starting fog does not reveal orientation.
-- Learned route stays open; center path is strictly shorter.
-- Later junction offers an equally short non-trained continuation.
-- Informative beacon ↔ learned side; uninformative beacon ⊥ learned side (independent draw).
+The log stores `stage`, `path_color`, `mirrored`, `learned_route`, `novel_route`, open `edges`, the walked path, and `route_choice`. Choice models use test trials only. Actions are `learned`, `novel`, and `other` (`mixed` maps to `other`). `incomplete` is skipped. Reward is 1 only when the choice is `learned`.

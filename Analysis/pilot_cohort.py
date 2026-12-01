@@ -24,13 +24,13 @@ for path in (ROOT, ANALYSIS):
 
 from computational_complexity import analyze_log  # noqa: E402
 
-PROBE_KINDS = ("symbol-only", "aligned", "conflicting")
-CHOICE_ORDER = ("learned", "shortcut", "other", "timeout")
+PATH_COLORS = ("green", "yellow", "red")
+CHOICE_ORDER = ("learned", "novel", "mixed", "incomplete")
 CHOICE_COLORS = {
     "learned": "#2ca02c",
-    "shortcut": "#1f77b4",
-    "other": "#d62728",
-    "timeout": "#7f7f7f",
+    "novel": "#1f77b4",
+    "mixed": "#d62728",
+    "incomplete": "#7f7f7f",
 }
 
 
@@ -85,47 +85,31 @@ def summarize_participant(rows: Sequence[Mapping[str, object]]) -> dict[str, obj
     """One row of per-participant descriptive stats."""
     participant = rows[0]["participant_index"]
     seed = rows[0]["seed"]
-    choices = Counter(str(row["first_choice"]) for row in rows)
-    rts = [
-        float(row["first_choice_rt_ms"])
-        for row in rows
-        if isinstance(row.get("first_choice_rt_ms"), (int, float))
-    ]
+    choices = Counter(str(row["route_choice"]) for row in rows)
     bits = [float(row["control_information_bits"]) for row in rows]
     steps = [int(row["steps"]) for row in rows]
-    probes = [row for row in rows if row.get("kind") in PROBE_KINDS]
-    by_kind: dict[str, dict[str, object]] = {}
-    for kind in PROBE_KINDS:
-        subset = [row for row in probes if row.get("kind") == kind]
-        kind_choices = Counter(str(row["first_choice"]) for row in subset)
-        kind_rts = [
-            float(row["first_choice_rt_ms"])
-            for row in subset
-            if isinstance(row.get("first_choice_rt_ms"), (int, float))
-        ]
-        by_kind[kind] = {
+    tests = [row for row in rows if row.get("stage") == "test"]
+    by_color: dict[str, dict[str, object]] = {}
+    for color in PATH_COLORS:
+        subset = [row for row in tests if row.get("path_color") == color]
+        color_choices = Counter(str(row["route_choice"]) for row in subset)
+        by_color[color] = {
             "n": len(subset),
-            "learned": kind_choices.get("learned", 0),
-            "shortcut": kind_choices.get("shortcut", 0),
-            "other": kind_choices.get("other", 0),
-            "timeout": kind_choices.get("timeout", 0),
-            "mean_rt_ms": _mean(kind_rts),
+            "learned": color_choices.get("learned", 0),
+            "novel": color_choices.get("novel", 0),
+            "mixed": color_choices.get("mixed", 0),
+            "incomplete": color_choices.get("incomplete", 0),
         }
     return {
         "participant_index": participant,
         "seed": seed,
         "n_trials": len(rows),
-        "n_probes": len(probes),
+        "n_test": len(tests),
         "choices": dict(choices),
-        "mean_rt_ms": _mean(rts),
-        "median_rt_ms": _median(rts),
         "mean_steps": _mean([float(s) for s in steps]),
         "mean_control_bits": _mean(bits),
         "median_control_bits": _median(bits),
-        "by_kind": by_kind,
-        "calibrated_deadline_hint_ms": (
-            int(round(statistics.quantiles(rts, n=10)[6])) if len(rts) >= 10 else None
-        ),
+        "by_color": by_color,
     }
 
 
@@ -133,24 +117,18 @@ def cohort_probe_table(
     rows: Sequence[Mapping[str, object]],
 ) -> dict[str, dict[str, object]]:
     """Aggregate probe first choices across participants."""
-    probes = [row for row in rows if row.get("kind") in PROBE_KINDS]
+    tests = [row for row in rows if row.get("stage") == "test"]
     out: dict[str, dict[str, object]] = {}
-    for kind in PROBE_KINDS:
-        subset = [row for row in probes if row.get("kind") == kind]
-        choices = Counter(str(row["first_choice"]) for row in subset)
-        rts = [
-            float(row["first_choice_rt_ms"])
-            for row in subset
-            if isinstance(row.get("first_choice_rt_ms"), (int, float))
-        ]
+    for color in PATH_COLORS:
+        subset = [row for row in tests if row.get("path_color") == color]
+        choices = Counter(str(row["route_choice"]) for row in subset)
         bits = [float(row["control_information_bits"]) for row in subset]
-        out[kind] = {
+        out[color] = {
             "n": len(subset),
             "learned": choices.get("learned", 0),
-            "shortcut": choices.get("shortcut", 0),
-            "other": choices.get("other", 0),
-            "timeout": choices.get("timeout", 0),
-            "mean_rt_ms": _mean(rts),
+            "novel": choices.get("novel", 0),
+            "mixed": choices.get("mixed", 0),
+            "incomplete": choices.get("incomplete", 0),
             "mean_control_bits": _mean(bits),
         }
     return out
@@ -160,14 +138,14 @@ def plot_cohort(
     rows: Sequence[Mapping[str, object]],
     path: Path,
 ) -> None:
-    """First-choice rates, RTs, and control information by cue kind."""
+    """Route-choice rates and control information by path color."""
     import matplotlib.pyplot as plt
     import numpy as np
 
     path.parent.mkdir(parents=True, exist_ok=True)
-    probes = [row for row in rows if row.get("kind") in PROBE_KINDS]
+    probes = [row for row in rows if row.get("stage") == "test"]
     participants = sorted({int(row["participant_index"]) for row in probes})
-    kinds = list(PROBE_KINDS)
+    kinds = list(PATH_COLORS)
 
     fig, axes = plt.subplots(1, 3, figsize=(13.5, 4.2), constrained_layout=True)
 
@@ -177,9 +155,9 @@ def plot_cohort(
     for choice in CHOICE_ORDER:
         heights = []
         for kind in kinds:
-            subset = [row for row in probes if row.get("kind") == kind]
+            subset = [row for row in probes if row.get("path_color") == kind]
             n = len(subset) or 1
-            count = sum(1 for row in subset if row.get("first_choice") == choice)
+            count = sum(1 for row in subset if row.get("route_choice") == choice)
             heights.append(count / n)
         ax.bar(
             kinds,
@@ -192,8 +170,8 @@ def plot_cohort(
         )
         bottoms = bottoms + np.array(heights)
     ax.set_ylim(0, 1)
-    ax.set_ylabel("Proportion of first choices")
-    ax.set_title("Probe first choices by cue")
+    ax.set_ylabel("Proportion of route choices")
+    ax.set_title("Test route choices by path")
     ax.legend(frameon=False, fontsize=8, loc="upper right")
     ax.tick_params(axis="x", rotation=15)
 
@@ -204,14 +182,13 @@ def plot_cohort(
     for index, participant in enumerate(participants):
         means = []
         for kind in kinds:
-            rts = [
-                float(row["first_choice_rt_ms"])
+            steps = [
+                float(row["steps"])
                 for row in probes
                 if int(row["participant_index"]) == participant
-                and row.get("kind") == kind
-                and isinstance(row.get("first_choice_rt_ms"), (int, float))
+                and row.get("path_color") == kind
             ]
-            means.append(_mean(rts) or 0.0)
+            means.append(_mean(steps) or 0.0)
         ax.bar(
             x + index * width - 0.4 + width / 2,
             means,
@@ -222,8 +199,8 @@ def plot_cohort(
         )
     ax.set_xticks(x)
     ax.set_xticklabels(kinds, rotation=15)
-    ax.set_ylabel("Mean first-choice RT (ms)")
-    ax.set_title("RT by cue and participant")
+    ax.set_ylabel("Mean steps")
+    ax.set_title("Test path length by color")
     ax.legend(title="TSN", frameon=False, fontsize=7)
 
     # Panel 3: control information by cue kind.
@@ -232,7 +209,7 @@ def plot_cohort(
         [
             float(row["control_information_bits"])
             for row in probes
-            if row.get("kind") == kind
+            if row.get("path_color") == kind
         ]
         for kind in kinds
     ]
@@ -243,11 +220,11 @@ def plot_cohort(
         boxprops={"facecolor": "#dddddd"},
     )
     ax.set_ylabel("Control information (bits)")
-    ax.set_title("Path complexity by cue")
+    ax.set_title("Path complexity by color")
     ax.tick_params(axis="x", rotation=15)
 
     fig.suptitle(
-        f"Pilot cohort · {len(participants)} participants · {len(probes)} probes",
+        f"Path maze cohort · {len(participants)} participants · {len(probes)} test trials",
         fontsize=12,
     )
     fig.savefig(path, dpi=160)
@@ -331,7 +308,6 @@ def main() -> None:
         print(
             f"TSN {summary['participant_index']}: "
             f"choices={summary['choices']} "
-            f"mean_rt={summary['mean_rt_ms']:.0f}ms "
             f"mean_bits={summary['mean_control_bits']:.2f}"
         )
     print(cohort_csv)

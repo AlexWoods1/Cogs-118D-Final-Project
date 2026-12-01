@@ -283,12 +283,12 @@ def fit_policy(
 def compare_policies(
     sessions: Mapping[str, Any] | Sequence[Mapping[str, Any]],
     *,
-    state_key: str = "kind",
+    state_key: str = "path_color",
     models: Sequence[str] | None = None,
     restarts: int = 1,
     maxiter: int = 40,
 ):
-    """Fit the four policies to first-choice data and rank them by BIC.
+    """Fit the four policies to test route choices and rank them by BIC.
 
     Fits run in parallel across models. Returns a ``pandas.DataFrame`` with
     ``nll``, ``k``, ``bic``, and ``delta_bic`` relative to the best BIC.
@@ -387,7 +387,7 @@ def simulate_trials(
 def model_recovery(
     sessions: Mapping[str, Any] | Sequence[Mapping[str, Any]],
     *,
-    state_key: str = "kind",
+    state_key: str = "path_color",
     models: Sequence[str] | None = None,
     n_replicas: int = 5,
     restarts: int = 1,

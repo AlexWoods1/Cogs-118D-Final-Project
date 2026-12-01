@@ -67,26 +67,35 @@ def _choice_session() -> dict:
     return _session(
         trials=[
             {
-                "kind": "train",
-                "firstChoice": "learned",
-                "reachedGoal": True,
-                "path": [[6, 2], [5, 2]],
+                "stage": "test",
+                "path_color": "green",
+                "routeChoice": "learned",
+                "path": [[10, 2], [9, 2]],
             },
             {
-                "kind": "probe",
-                "firstChoice": "shortcut",
-                "reachedGoal": False,
-                "path": [[6, 2]],
+                "stage": "test",
+                "path_color": "red",
+                "routeChoice": "novel",
             },
             {
-                "kind": "probe",
-                "firstChoice": "other",
-                "reachedGoal": True,
-                "path": [[6, 2], [6, 3]],
+                "stage": "test",
+                "path_color": "red",
+                "routeChoice": "mixed",
             },
             {
-                "kind": "train",
-                "firstChoice": "timeout",
+                "stage": "test",
+                "path_color": "green",
+                "routeChoice": "incomplete",
+            },
+            {
+                "stage": "practice",
+                "path_color": "green",
+                "routeChoice": "learned",
+            },
+            {
+                "stage": "train",
+                "path_color": "green",
+                "routeChoice": "timeout",
                 "reachedGoal": False,
             },
             {
@@ -114,7 +123,7 @@ def test_load_session_reads_json_object(tmp_path: Path) -> None:
     path.write_text(json.dumps(_choice_session()), encoding="utf-8")
     loaded = load_session(path)
     assert loaded["participantIndex"] == "7"
-    assert len(loaded["trials"]) == 5
+    assert len(loaded["trials"]) == 7
 
 
 def test_load_session_falls_back_to_data_dir(
@@ -169,8 +178,8 @@ def test_to_df_moves_and_trials_flatten_nested_and_copy_meta() -> None:
     assert moves.iloc[0]["seed"] == "42"
 
     trials = to_df([session], table="trials")
-    assert len(trials) == 5
-    assert json.loads(trials.iloc[0]["path"]) == [[6, 2], [5, 2]]
+    assert len(trials) == 7
+    assert json.loads(trials.iloc[0]["path"]) == [[10, 2], [9, 2]]
 
 
 def test_to_df_empty_and_invalid_table() -> None:
@@ -202,12 +211,11 @@ def test_bic_validation() -> None:
 
 def test_choice_trials_from_sessions_skips_timeouts() -> None:
     trials, labels = choice_trials_from_sessions(_choice_session())
-    assert labels == ["train", "probe"]
+    assert labels == ["green", "red"]
     assert trials[0] == (0, CHOICE_INDEX["learned"], 1.0)
-    assert trials[1] == (1, CHOICE_INDEX["shortcut"], 0.0)
-    assert trials[2] == (1, CHOICE_INDEX["other"], 1.0)
-    assert trials[3] == (0, CHOICE_INDEX["learned"], 0.0)
-    assert len(trials) == 4
+    assert trials[1] == (1, CHOICE_INDEX["novel"], 0.0)
+    assert trials[2] == (1, CHOICE_INDEX["other"], 0.0)
+    assert len(trials) == 3
 
 
 def test_state_probs_and_empirical_reward_table() -> None:
@@ -483,5 +491,5 @@ def test_plot_model_recovery_labels_cells() -> None:
 def test_move_and_choice_constants() -> None:
     move = Move(1, 0.5, response_time=0.2)
     assert move.action == 1 and move.probability == 0.5 and move.response_time == 0.2
-    assert CHOICE_ACTIONS == ("learned", "shortcut", "other")
-    assert CHOICE_INDEX["shortcut"] == 1
+    assert CHOICE_ACTIONS == ("learned", "novel", "other")
+    assert CHOICE_INDEX["novel"] == 1

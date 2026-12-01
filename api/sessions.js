@@ -9,8 +9,8 @@ const MAX_ARRAY_LENGTH = 20000;
 const MAX_STRING_LENGTH = 128;
 /** Participant TSN: exactly nine digits. */
 const PARTICIPANT_INDEX_RE = /^\d{9}$/;
-/** Allowed study phases. */
-const ALLOWED_PHASES = new Set(['pilot', 'test']);
+/** Allowed study phase. Older pilot/test logs are retired. */
+const ALLOWED_PHASES = new Set(['session']);
 
 /** @type {Promise<void> | null} */
 let schemaReady = null;
@@ -217,7 +217,7 @@ function validatePostBody(body) {
     return { error: 'participantIndex must be exactly 9 digits' };
   }
   if (!ALLOWED_PHASES.has(phase)) {
-    return { error: 'phase must be pilot or test' };
+    return { error: 'phase must be session' };
   }
   if (!trials) {
     return { error: 'trials must be an array' };

@@ -1,266 +1,240 @@
+"""Seeded flashed-path session schedules.
+
+One session studies green, yellow, and red five times each, then tests each
+color five times. ``participant_index % 6`` picks the learning order.
+"""
+
+from __future__ import annotations
+
 import argparse
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import permutations
+from pathlib import Path
 from random import Random
 from typing import Literal
 
-from .maze import (
+from maze_pilot.maze import (
     GOAL,
     HEIGHT,
-    INITIAL_VISIBLE_CELLS,
     START,
     WIDTH,
-    Edge,
+    Cell,
     Maze,
-    build_template,
-    edge_between,
-    verify_maze,
+    PathColor,
+    practice_maze,
+    test_maze,
 )
-from .session_cli import (
-    add_phase_arg,
+from maze_pilot.session_cli import (
+    add_output_arg,
     add_seed_participant_args,
     reject_negative_participant_index,
 )
-from .trial_config import (
-    BLOCK_TRIALS_PER_SAVINGS,
-    DETOUR_LENGTHS,
-    LAYOUT_VARIANT_COUNT,
-    PROBE_DETOUR,
-    PROBE_KINDS,
-    PROBE_TRIALS_PER_ORIENTATION,
-    SIDES,
-    SYMBOLS,
-    ProbeKind,
-    Side,
-    Symbol,
+from maze_pilot.trial_config import (
+    FLASH_MS,
+    PARTICIPANT_EXPORT_COUNT,
+    PATH_COLORS,
+    PRACTICE_REPEATS,
+    STUDY_MS,
+    TEST_TRIALS_PER_PATH,
 )
 
-type Phase = Literal["test", "pilot"]
+_ORDERS = tuple(permutations(PATH_COLORS))
 
-BEACON_EDGES = {
-    "left": edge_between((3, 1), (3, 2)),
-    "right": edge_between((9, 1), (9, 2)),
-}
+type Stage = Literal["practice", "test"]
+type Guidance = Literal["flash"]
 
 
 @dataclass(frozen=True)
-class Condition:
-    """The two factors assigned to a test block."""
+class Assignment:
+    """Learning and test color order for one participant slot."""
 
-    landmark: Literal["informative", "uninformative"]
-    timed: bool
-
-
-CONDITIONS = (
-    Condition("informative", False),
-    Condition("informative", True),
-    Condition("uninformative", False),
-    Condition("uninformative", True),
-)
-BLOCK_ORDERS = ((0, 1, 3, 2), (1, 2, 0, 3), (2, 3, 1, 0), (3, 0, 2, 1))
+    practice_order: tuple[PathColor, ...]
+    test_order: tuple[PathColor, ...]
 
 
 @dataclass(frozen=True)
 class Trial:
-    """A verified layout and its rendered cue assignment."""
+    """One maze plus the card shown before it, if this trial opens a block."""
 
     maze: Maze
-    reflected: bool
-    beacon_side: Side | None
-    shortcut_savings: int
+    label: str
+    card_title: str | None = None
+    card_body: str | None = None
 
     @property
-    def learned_side(self) -> Side:
-        """Return the learned first turn in participant coordinates."""
-        # Use the geometry after reflection so the scoring side follows the layout.
-        return _learned_side(self.maze)
-
-    @property
-    def orientation_symbol(self) -> Symbol:
-        """Return the symbol participants learn for this orientation."""
-        # The symbol stays valid in every beacon condition.
-        return SYMBOLS[self.learned_side]
-
-    @property
-    def beacon_edge(self) -> Edge | None:
-        """Return the beacon wall boundary in participant coordinates, if any."""
-        return BEACON_EDGES[self.beacon_side] if self.beacon_side else None
+    def guidance(self) -> Guidance:
+        return "flash"
 
 
-@dataclass(frozen=True)
-class Block:
-    """A set of trials with one landmark and timing condition."""
-
-    condition: Condition
-    trials: tuple[Trial, ...]
-
-
-@dataclass(frozen=True)
-class Probe:
-    """An untimed trial for evaluating a particular cue pairing."""
-
-    kind: ProbeKind
-    trial: Trial
-
-
-def _learned_side(maze: Maze) -> Side:
-    """Read the initial side from the maze's learned route."""
-    # The verifier ensures the first move leaves the center column horizontally.
-    return "left" if maze.learned_route[1][0] < START[0] else "right"
-
-
-def _trial_maze(detour: int, variant: int, reflected: bool) -> Maze:
-    """Build the fixture in the orientation assigned to a trial."""
-    template = build_template(detour, variant)
-    # Apply reflection once so both cues and scoring can use the final geometry.
-    return template.reflected() if reflected else template
-
-
-def _session_rng(seed: int, participant_index: int, phase: Phase) -> Random:
-    """Create an independent random stream for a session phase."""
+def assignment_for(participant_index: int) -> Assignment:
+    """Map a nonnegative index onto a learning order and a different test order."""
     if participant_index < 0:
-        raise ValueError("Participant index must be nonnegative")
-    # Including the phase makes test and pilot exports independent of call order.
-    return Random(f"{seed}:{participant_index}:{phase}")
+        raise ValueError("participant_index must be nonnegative")
+    slot = participant_index % PARTICIPANT_EXPORT_COUNT
+    return Assignment(_ORDERS[slot], _ORDERS[(slot + 3) % len(_ORDERS)])
 
 
-def _block_trials(condition: Condition, variant: int, rng: Random) -> tuple[Trial, ...]:
-    """Generate verified trials at each savings level for a block."""
-    detours = list(DETOUR_LENGTHS) * BLOCK_TRIALS_PER_SAVINGS
-    rng.shuffle(detours)
-    trials = []
-    for detour in detours:
-        reflected = bool(rng.getrandbits(1))
-        maze = _trial_maze(detour, variant, reflected)
-        # In the uninformative condition the beacon draw is independent of the turn.
-        beacon_side = (
-            _learned_side(maze)
-            if condition.landmark == "informative"
-            else rng.choice(SIDES)
+def _session_rng(seed: int, participant_index: int) -> Random:
+    """Create the random stream for one participant's test mazes."""
+    if participant_index < 0:
+        raise ValueError("participant_index must be nonnegative")
+    return Random(f"{seed}:{participant_index}:session")
+
+
+def _practice_card(color: PathColor) -> tuple[str, str]:
+    name = color.capitalize()
+    return (
+        f"Practice: {name} path",
+        f"The {color} path will flash, then disappear. Walk it from the start to the finish.",
+    )
+
+
+def _test_card() -> tuple[str, str]:
+    return (
+        "Test",
+        "Two routes will flash together: the path you learned, and a new blue one. "
+        "When the board goes dark, follow either route to the finish.",
+    )
+
+
+def _block(
+    stage: Stage,
+    color: PathColor,
+    count: int,
+    *,
+    rng: Random | None,
+    reserved: set[tuple[Cell, ...]],
+    card: tuple[str, str] | None,
+) -> list[Trial]:
+    trials: list[Trial] = []
+    for number in range(1, count + 1):
+        if stage == "practice":
+            maze = practice_maze(color)
+        else:
+            if rng is None:
+                raise ValueError("Test trials need a random stream")
+            maze = test_maze(color, rng=rng, reserved_extra=reserved)
+        title, body = (None, None) if number > 1 or card is None else card
+        label = f"{stage.capitalize()} · {color} · {number}"
+        trials.append(Trial(maze, label, title, body))
+    return trials
+
+
+def generate_session(seed: int, participant_index: int) -> tuple[Trial, ...]:
+    """Build the practice and test trials for one participant slot."""
+    plan = assignment_for(participant_index)
+    rng = _session_rng(seed, participant_index)
+    reserved: dict[PathColor, set[tuple[Cell, ...]]] = {
+        color: set() for color in PATH_COLORS
+    }
+    trials: list[Trial] = []
+    for color in plan.practice_order:
+        trials.extend(
+            _block(
+                "practice",
+                color,
+                PRACTICE_REPEATS,
+                rng=None,
+                reserved=reserved[color],
+                card=_practice_card(color),
+            )
         )
-        trials.append(Trial(maze, reflected, beacon_side, verify_maze(maze)))
+    for index, color in enumerate(plan.test_order):
+        trials.extend(
+            _block(
+                "test",
+                color,
+                TEST_TRIALS_PER_PATH,
+                rng=rng,
+                reserved=reserved[color],
+                card=_test_card() if index == 0 else None,
+            )
+        )
     return tuple(trials)
 
 
-def generate_blocks(seed: int, participant_index: int) -> tuple[Block, ...]:
-    """Generate the four test blocks for a zero-based participant index."""
-    rng = _session_rng(seed, participant_index, "test")
-    layout_cycle, order_index = divmod(participant_index, len(BLOCK_ORDERS))
-    blocks = []
-    for condition_index in BLOCK_ORDERS[order_index]:
-        condition = CONDITIONS[condition_index]
-        # Rotate the geometry assignment independently of the block presentation order.
-        variant = (condition_index + layout_cycle) % len(CONDITIONS)
-        blocks.append(Block(condition, _block_trials(condition, variant, rng)))
-    return tuple(blocks)
+def _cell(cell: Cell) -> list[int]:
+    return [cell[0], cell[1]]
 
 
-def _probe_beacon_side(kind: ProbeKind, learned_side: Side) -> Side | None:
-    """Assign the beacon for the probe's cue pairing."""
-    if kind == "symbol-only":
+def _route(route: Sequence[Cell] | None) -> list[list[int]] | None:
+    if route is None:
         return None
-    if kind == "aligned":
-        return learned_side
-    # A conflicting beacon points toward the opposite first turn.
-    return "right" if learned_side == "left" else "left"
+    return [_cell(cell) for cell in route]
 
 
-def generate_probes(seed: int, participant_index: int) -> tuple[Probe, ...]:
-    """Mix untimed cue probes with both orientations represented in each cue type."""
-    rng = _session_rng(seed, participant_index, "pilot")
-    probes = []
-    for kind in PROBE_KINDS:
-        # Balance reflections for each probe type before mixing presentation order.
-        orientations = [False] * PROBE_TRIALS_PER_ORIENTATION + [
-            True
-        ] * PROBE_TRIALS_PER_ORIENTATION
-        rng.shuffle(orientations)
-        for index, reflected in enumerate(orientations):
-            maze = _trial_maze(PROBE_DETOUR, index % LAYOUT_VARIANT_COUNT, reflected)
-            beacon_side = _probe_beacon_side(kind, _learned_side(maze))
-            probes.append(
-                Probe(kind, Trial(maze, reflected, beacon_side, verify_maze(maze)))
-            )
-    rng.shuffle(probes)
-    return tuple(probes)
+def _edges(edges: frozenset[Edge]) -> list[list[list[int]]]:
+    return sorted(([_cell(first), _cell(second)] for first, second in edges))
 
 
-def _trial_record(trial: Trial) -> dict[str, object]:
-    """Convert a trial to the JSON export fields."""
-    # Sort openings to provide stable output from the maze's unordered edge set.
+def trial_record(trial: Trial) -> dict[str, object]:
+    """Serialize one trial for JSON, preview, and the playable page."""
+    maze = trial.maze
     return {
-        "template_id": trial.maze.template_id,
-        "reflected": trial.reflected,
-        "open_edges": sorted(trial.maze.open_edges),
-        "orientation_symbol": trial.orientation_symbol,
-        "beacon_side": trial.beacon_side,
-        "beacon_edge": trial.beacon_edge,
-        "learned_side": trial.learned_side,
-        "learned_route": trial.maze.learned_route,
-        "later_junction": trial.maze.later_junction,
-        "shortcut_savings": trial.shortcut_savings,
+        "label": trial.label,
+        "stage": maze.stage,
+        "path_color": maze.path_color,
+        "mirrored": maze.mirrored,
+        "guidance": trial.guidance,
+        "card_title": trial.card_title,
+        "card_body": trial.card_body,
+        "learned_route": _route(maze.learned_route),
+        "novel_route": _route(maze.novel_route),
+        "edges": _edges(maze.open_edges),
+        "display_ms": STUDY_MS if maze.stage == "practice" else FLASH_MS,
     }
 
 
 def grid_metadata() -> dict[str, object]:
-    """Return the shared grid fields used by JSON and offline exports."""
+    """Return the grid constants shared by every session."""
     return {
         "width": WIDTH,
         "height": HEIGHT,
-        "start": START,
-        "goal": GOAL,
-        "initial_visible_cells": sorted(INITIAL_VISIBLE_CELLS),
+        "start": _cell(START),
+        "goal": _cell(GOAL),
+    }
+
+
+def session_record(seed: int, participant_index: int) -> dict[str, object]:
+    """Build the JSON payload for one participant session."""
+    plan = assignment_for(participant_index)
+    trials = generate_session(seed, participant_index)
+    return {
+        "seed": seed,
+        "participant_index": participant_index,
+        "phase": "session",
+        "mirrored": False,
+        "practice_order": list(plan.practice_order),
+        "test_order": list(plan.test_order),
+        **grid_metadata(),
+        "trials": [trial_record(trial) for trial in trials],
     }
 
 
 def _parse_args() -> argparse.Namespace:
-    """Parse and validate the generator command-line options."""
-    parser = argparse.ArgumentParser(description="Generate verified edge-maze trials.")
-    add_seed_participant_args(parser, seed_required=True)
-    add_phase_arg(parser, default="test")
+    parser = argparse.ArgumentParser(
+        description="Emit a green/red maze session as JSON."
+    )
+    add_seed_participant_args(parser)
+    add_output_arg(parser, default=Path("-"))
     args = parser.parse_args()
-    # Surface the same constraint used by the scheduler as a command-line error.
     reject_negative_participant_index(parser, args)
     return args
 
 
-def _session_record(
-    seed: int, participant_index: int, phase: Phase
-) -> dict[str, object]:
-    """Build the JSON payload for the selected phase."""
-    result = {
-        "seed": seed,
-        "participant_index": participant_index,
-        "phase": phase,
-        "grid": grid_metadata(),
-    }
-    # Test trials export in blocks, while pilot probes export in presentation order.
-    if phase == "test":
-        result["blocks"] = [
-            {
-                "landmark": block.condition.landmark,
-                "timed": block.condition.timed,
-                "trials": [_trial_record(trial) for trial in block.trials],
-            }
-            for block in generate_blocks(seed, participant_index)
-        ]
-    else:
-        result["probes"] = [
-            {"kind": probe.kind, "timed": False, **_trial_record(probe.trial)}
-            for probe in generate_probes(seed, participant_index)
-        ]
-    return result
-
-
 def main() -> None:
-    """Write the generated session as JSON to standard output."""
+    """Print one session schedule."""
     args = _parse_args()
-    # Keep standard output suitable for piping into another program.
-    print(
-        json.dumps(
-            _session_record(args.seed, args.participant_index, args.phase), indent=2
-        )
-    )
+    payload = session_record(args.seed, args.participant_index)
+    text = json.dumps(payload, indent=2)
+    if str(args.output) == "-":
+        print(text)
+        return
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(text + "\n", encoding="utf-8")
+    print(args.output.resolve())
 
 
 if __name__ == "__main__":

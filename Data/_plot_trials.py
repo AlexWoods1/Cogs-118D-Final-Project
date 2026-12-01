@@ -15,32 +15,15 @@ ROOT = Path(__file__).resolve().parent
 PROJECT = ROOT.parent
 sys.path.insert(0, str(PROJECT))
 
-from maze_pilot.maze import HEIGHT, WIDTH, Maze, build_template  # noqa: E402
-from maze_pilot.maze_trials import generate_blocks, generate_probes  # noqa: E402
-from maze_pilot.trial_config import PARTICIPANT_EXPORT_COUNT  # noqa: E402
+from maze_pilot.maze import HEIGHT, WIDTH  # noqa: E402
 
 CHOICE_COLOR = {
-    "shortcut": "#1f77b4",
+    "novel": "#1f77b4",
     "learned": "#2ca02c",
-    "other": "#d62728",
-    "timeout": "#7f7f7f",
+    "mixed": "#d62728",
+    "incomplete": "#7f7f7f",
     "none": "#7f7f7f",
 }
-
-
-def trial_schedule(seed: int, participant_index: int, phase: str) -> list[Maze]:
-    """Match playable export order for the logged phase."""
-    slot = participant_index % PARTICIPANT_EXPORT_COUNT
-    if phase == "pilot":
-        training: list[Maze] = []
-        for _guidance in ("full", "fade"):
-            for reflected in (False, True):
-                maze = build_template(2, 0)
-                training.append(maze.reflected() if reflected else maze)
-        return training + [probe.trial.maze for probe in generate_probes(seed, slot)]
-    return [
-        trial.maze for block in generate_blocks(seed, slot) for trial in block.trials
-    ]
 
 
 def final_attempts(
@@ -59,16 +42,15 @@ def plot_log(log_path: Path, media_dir: Path, results_dir: Path) -> tuple[Path, 
     phase = str(log.get("phase") or "test")
     seed = int(log["seed"])
     participant = int(log.get("participantIndex") or log.get("participant_index") or 0)
-    mazes = trial_schedule(seed, participant, phase)
     trials = final_attempts(
         [item for item in log["trials"] if isinstance(item, Mapping)]
     )
     scored = [
-        (trial, mazes[int(trial["trialIndex"])])
+        trial
         for trial in trials
-        if int(trial["trialIndex"]) < len(mazes)
-        and isinstance(trial.get("path"), Sequence)
+        if isinstance(trial.get("path"), Sequence)
         and len(trial["path"]) >= 2
+        and isinstance(trial.get("edges"), Sequence)
     ]
     if not scored:
         raise SystemExit(f"No scored paths found in {log_path}")
@@ -87,8 +69,8 @@ def plot_log(log_path: Path, media_dir: Path, results_dir: Path) -> tuple[Path, 
     for ax in flat[len(scored) :]:
         ax.set_visible(False)
 
-    for ax, (trial, maze) in zip(flat, scored, strict=False):
-        for first, second in maze.open_edges:
+    for ax, trial in zip(flat, scored, strict=False):
+        for first, second in trial["edges"]:
             ax.plot(
                 [first[0], second[0]],
                 [first[1], second[1]],
@@ -100,13 +82,14 @@ def plot_log(log_path: Path, media_dir: Path, results_dir: Path) -> tuple[Path, 
         path = trial["path"]
         xs = [point[0] for point in path]
         ys = [point[1] for point in path]
-        color = CHOICE_COLOR.get(str(trial.get("firstChoice") or "none"), "#7f7f7f")
+        choice = trial.get("routeChoice") or trial.get("route_choice") or "none"
+        color = CHOICE_COLOR.get(str(choice), "#7f7f7f")
         ax.plot(xs, ys, color=color, lw=2.2, zorder=3)
         ax.scatter([xs[0]], [ys[0]], c="#111111", s=28, zorder=4)
         ax.scatter([xs[-1]], [ys[-1]], c="#e67e22", s=36, marker="*", zorder=4)
         short = str(trial.get("label") or "").replace(" · ", "\n")
         ax.set_title(
-            f"T{int(trial['trialIndex']) + 1}: {trial.get('firstChoice')}\n{short}",
+            f"T{int(trial['trialIndex']) + 1}: {choice}\n{short}",
             fontsize=7,
         )
         ax.set_xlim(-0.5, WIDTH - 0.5)
@@ -133,7 +116,7 @@ def main() -> None:
     parser.add_argument(
         "--log",
         type=Path,
-        default=ROOT / "maze-pilot-log-42-0.json",
+        default=ROOT / "maze-pilot-log-42-200178425.json",
     )
     parser.add_argument("--media-dir", type=Path, default=PROJECT / "media")
     parser.add_argument("--results-dir", type=Path, default=PROJECT / "Results")

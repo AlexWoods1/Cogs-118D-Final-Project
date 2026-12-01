@@ -17,7 +17,7 @@ BETA_MAX = 30.0
 LOG_FLOOR = 1e-12
 
 # First-choice coding for maze-pilot BIC / NLL comparison.
-CHOICE_ACTIONS: tuple[str, ...] = ("learned", "shortcut", "other")
+CHOICE_ACTIONS: tuple[str, ...] = ("learned", "novel", "other")
 CHOICE_INDEX: dict[str, int] = {
     name: index for index, name in enumerate(CHOICE_ACTIONS)
 }
