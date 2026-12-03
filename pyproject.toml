@@ -19,9 +19,6 @@ dev = [
     "seaborn>=0.13.2",
     "statsmodels>=0.15.0",
 ]
-mutation = [
-    "mutmut>=3.8,<4",
-]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
@@ -30,15 +27,4 @@ testpaths = ["tests"]
 [tool.black]
 line-length = 88
 target-version = ["py314"]
-
-[tool.mutmut]
-source_paths = [
-    "maze_pilot/path_choice.py",
-    "notebook/helper",
-]
-also_copy = [
-    "main.py",
-    "maze_pilot/__init__.py",
-    "notebook/__init__.py",
-]
 
