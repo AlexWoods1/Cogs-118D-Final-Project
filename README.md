@@ -109,6 +109,43 @@ uv run --with matplotlib python Data/_plot_trials.py --log Data/maze-pilot-log-4
 uv run --with matplotlib python Analysis/pilot_cohort.py
 ```
 
+### Path information complexity \(C^\pi\)
+
+Policy complexity of a deterministic path (nats, natural log):
+
+\[
+C^\pi(\mathrm{path})=\sum_s p(s)\,\log\frac{p(a\mid s)}{p(a)}
+\]
+
+Implementation (`Analysis/ttest_info_complexity.py`): along the path’s \(T\)
+decision states, \(p(s)=1/T\), \(p(a\mid s)=1\) for the taken step, and
+\(p(a)\) is that path’s action marginal. For every 10-step up/right route with
+five ups and five rights (green, yellow, red, and current novel routes) this
+is \(\ln 2 \approx 0.693\) nats.
+
+Paired one-sided t-test of \(C(\mathrm{learned}) > C(\mathrm{random/novel})\)
+on usable test trials:
+
+```sh
+uv run python Analysis/ttest_info_complexity.py
+```
+
+Latest recompute (55 pairs): mean \(C_\mathrm{learned}=0.766\), mean
+\(C_\mathrm{random}=0.814\), \(t(54)=-3.44\), one-sided \(p=0.999\). Do **not**
+reject \(H_0\) at \(\alpha=0.05\). Under this metric there are no
+target \(>\) comparison pairs: 45 ties at \(\ln 2\), and 10 older non–up/right
+logs where comparison \(>\) target.
+
+Figures:
+
+```sh
+uv run --with matplotlib python Analysis/plot_p_learned_vs_complexity.py
+uv run --with matplotlib python Analysis/plot_p_vs_complexity.py
+```
+
+- [`Results/p-learned-vs-complexity.jpg`](Results/p-learned-vs-complexity.jpg) — p(learned) vs target-path \(C^\pi\) (nats)
+- [`Results/p-target-vs-comparison-actions-by-complexity.jpg`](Results/p-target-vs-comparison-actions-by-complexity.jpg) — p(target) by relative \(C^\pi\) and comparison-path actions
+
 Write-up: [`Results/INITIAL_RESULTS.md`](Results/INITIAL_RESULTS.md).
 
 ## Testing

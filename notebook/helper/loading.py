@@ -3,12 +3,256 @@
 from __future__ import annotations
 
 import json
+import math
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, Literal
 
 from . import config as _config
 from .config import CHOICE_INDEX, SESSION_META_KEYS
+
+_DELTA_TO_DIR: dict[tuple[int, int], str] = {
+    (0, -1): "U",
+    (1, 0): "R",
+    (0, 1): "D",
+    (-1, 0): "L",
+}
+_DIR_TO_DELTA: dict[str, tuple[int, int]] = {
+    letter: delta for delta, letter in _DELTA_TO_DIR.items()
+}
+# Clockwise heading index for egocentric re-encoding.
+_DIR_HEADING: dict[str, int] = {"U": 0, "R": 1, "D": 2, "L": 3}
+_HEADING_TO_EGO: dict[int, str] = {0: "F", 1: "R", 2: "B", 3: "L"}
+
+
+def _parse_cells(
+    cells: Sequence[Sequence[int]] | str | None,
+) -> list[list[int]] | None:
+    """Normalize a cell path from a list or a ``to_df`` JSON string."""
+    if cells is None:
+        return None
+    if isinstance(cells, str):
+        text = cells.strip()
+        if not text or text.lower() == "nan":
+            return None
+        parsed = json.loads(text)
+        if parsed is None:
+            return None
+        if not isinstance(parsed, Sequence) or isinstance(parsed, (str, bytes)):
+            raise TypeError("path JSON must decode to a list of cells")
+        cells = parsed
+    if not isinstance(cells, Sequence) or isinstance(cells, (str, bytes)):
+        raise TypeError("path must be a list of cells or a JSON string")
+    return [[int(cell[0]), int(cell[1])] for cell in cells]
+
+
+def dirs_from_path(cells: Sequence[Sequence[int]] | str | None) -> str:
+    """Encode a cell sequence as U/R/D/L letters (e.g. ``RRUUURRRUU``).
+
+    ``cells`` is the walked route: ``[[x0, y0], [x1, y1], ...]``, or the same
+    value as a JSON string from ``to_df``. Each step must be an orthogonal
+    neighbor. An empty or single-cell path returns ``\"\"``.
+    """
+    parsed = _parse_cells(cells)
+    if not parsed:
+        return ""
+    letters: list[str] = []
+    for prev, nxt in zip(parsed, parsed[1:]):
+        dx = int(nxt[0]) - int(prev[0])
+        dy = int(nxt[1]) - int(prev[1])
+        try:
+            letters.append(_DELTA_TO_DIR[(dx, dy)])
+        except KeyError as exc:
+            raise ValueError(
+                f"non-orthogonal step {tuple(prev)} -> {tuple(nxt)}"
+            ) from exc
+    return "".join(letters)
+
+
+def dirs_from_moves(moves: Sequence[Mapping[str, Any]] | None) -> str:
+    """Encode logged move rows as U/R/D/L using each row's ``dx`` / ``dy``.
+
+    Skips rows without both deltas (timeouts, restarts, etc.).
+    """
+    if not moves:
+        return ""
+    letters: list[str] = []
+    for row in moves:
+        if "dx" not in row or "dy" not in row:
+            continue
+        key = (int(row["dx"]), int(row["dy"]))
+        try:
+            letters.append(_DELTA_TO_DIR[key])
+        except KeyError as exc:
+            raise ValueError(f"unsupported move delta {key}") from exc
+    return "".join(letters)
+
+
+def dirs_from_trial(trial: Mapping[str, Any]) -> str:
+    """Return the U/R/D/L string for one trial's walked ``path``."""
+    path = trial.get("path")
+    if path is None:
+        return ""
+    if not isinstance(path, Sequence) or isinstance(path, (str, bytes)):
+        raise TypeError("trial path must be a list of cells")
+    return dirs_from_path(path)
+
+
+def _actions_from_cells(
+    cells: Sequence[Sequence[int]],
+) -> list[tuple[int, int]]:
+    actions: list[tuple[int, int]] = []
+    for prev, nxt in zip(cells, cells[1:]):
+        dx = int(nxt[0]) - int(prev[0])
+        dy = int(nxt[1]) - int(prev[1])
+        if (dx, dy) not in _DELTA_TO_DIR:
+            raise ValueError(
+                f"non-orthogonal step {tuple(prev)} -> {tuple(nxt)}"
+            )
+        actions.append((dx, dy))
+    return actions
+
+
+def _actions_from_dirs(dirs: str) -> list[tuple[int, int]]:
+    actions: list[tuple[int, int]] = []
+    for letter in dirs:
+        try:
+            actions.append(_DIR_TO_DELTA[letter])
+        except KeyError as exc:
+            raise ValueError(f"unknown direction {letter!r}") from exc
+    return actions
+
+
+def _complexity_from_labels(labels: Sequence[object]) -> float:
+    """C^π = sum_s p(s) log(p(a|s)/p(a)) for a deterministic path (nats).
+
+    With uniform p(s) this equals the action-marginal entropy H(A).
+    """
+    steps = len(labels)
+    if steps == 0:
+        return 0.0
+    counts = Counter(labels)
+    marginal = {label: count / steps for label, count in counts.items()}
+    # p(a|s)=1 and p(s)=1/T, so each term is -log p(a).
+    return sum((1.0 / steps) * (-math.log(marginal[label])) for label in labels)
+
+
+def _turns_from_actions(actions: Sequence[tuple[int, int]]) -> int:
+    """Count direction changes along an action sequence."""
+    if len(actions) < 2:
+        return 0
+    return sum(
+        1 for prev, nxt in zip(actions, actions[1:]) if prev != nxt
+    )
+
+
+def ego_from_dirs(dirs: str | None) -> str:
+    """Re-encode allocentric U/R/D/L as egocentric F/L/R/B.
+
+    The first step sets the heading and is coded ``F``. Later steps are
+    forward / left / right / about-face relative to the current heading.
+    """
+    if not dirs:
+        return ""
+    try:
+        heading = _DIR_HEADING[dirs[0]]
+    except KeyError as exc:
+        raise ValueError(f"unknown direction {dirs[0]!r}") from exc
+    letters = ["F"]
+    for letter in dirs[1:]:
+        try:
+            nxt = _DIR_HEADING[letter]
+        except KeyError as exc:
+            raise ValueError(f"unknown direction {letter!r}") from exc
+        letters.append(_HEADING_TO_EGO[(nxt - heading) % 4])
+        heading = nxt
+    return "".join(letters)
+
+
+def ego_from_path(cells: Sequence[Sequence[int]] | str | None) -> str:
+    """Egocentric F/L/R/B encoding of a cell path (list or JSON string)."""
+    return ego_from_dirs(dirs_from_path(cells))
+
+
+def ego_from_trial(trial: Mapping[str, Any]) -> str:
+    """Egocentric F/L/R/B encoding of one trial's walked ``path``.
+
+    Pass one trial dict (for example ``session[\"trials\"][0]``), not a
+    DataFrame column. For ``to_df`` rows use ``ego_from_path(row[\"path\"])``.
+    """
+    return ego_from_dirs(dirs_from_trial(trial))
+
+
+def path_turns(cells: Sequence[Sequence[int]] | str | None) -> int:
+    """Allocentric turn count: world-direction changes.
+
+    Matches the designed manipulation: green=1, yellow=3, red=7.
+    """
+    parsed = _parse_cells(cells)
+    if not parsed or len(parsed) < 3:
+        return 0
+    return _turns_from_actions(_actions_from_cells(parsed))
+
+
+def dirs_turns(dirs: str | None) -> int:
+    """Allocentric turn count for a U/R/D/L string."""
+    if not dirs or len(dirs) < 2:
+        return 0
+    return _turns_from_actions(_actions_from_dirs(dirs))
+
+
+def ego_turns(ego: str | None) -> int:
+    """Egocentric turn count: non-forward body turns (L/R/B)."""
+    if not ego:
+        return 0
+    return sum(1 for letter in ego if letter != "F")
+
+
+def path_ego_turns(cells: Sequence[Sequence[int]] | str | None) -> int:
+    """Egocentric turn count for a cell path (list or JSON string)."""
+    return ego_turns(ego_from_path(cells))
+
+
+def dirs_ego_turns(dirs: str | None) -> int:
+    """Egocentric turn count for a U/R/D/L string."""
+    return ego_turns(ego_from_dirs(dirs))
+
+
+def path_complexity_nats(cells: Sequence[Sequence[int]] | str | None) -> float:
+    """Allocentric action-marginal C^pi of a cell path, in nats.
+
+    Every 5U+5R route yields ``ln 2``. Prefer ``path_ego_complexity_nats``
+    or ``path_turns`` to separate green/yellow/red.
+    """
+    parsed = _parse_cells(cells)
+    if not parsed or len(parsed) < 2:
+        return 0.0
+    return _complexity_from_labels(_actions_from_cells(parsed))
+
+
+def dirs_complexity_nats(dirs: str | None) -> float:
+    """Allocentric action-marginal C^pi of a U/R/D/L string, in nats."""
+    if not dirs:
+        return 0.0
+    return _complexity_from_labels(_actions_from_dirs(dirs))
+
+
+def ego_complexity_nats(ego: str | None) -> float:
+    """Egocentric action-marginal C^pi over F/L/R/B, in nats."""
+    if not ego:
+        return 0.0
+    return _complexity_from_labels(list(ego))
+
+
+def path_ego_complexity_nats(cells: Sequence[Sequence[int]] | str | None) -> float:
+    """Egocentric C^pi for a cell path (list or JSON string), in nats."""
+    return ego_complexity_nats(ego_from_path(cells))
+
+
+def dirs_ego_complexity_nats(dirs: str | None) -> float:
+    """Egocentric C^pi for a U/R/D/L string, in nats."""
+    return ego_complexity_nats(ego_from_dirs(dirs))
 
 
 def load_session(path: str | Path) -> dict[str, Any]:
@@ -35,20 +279,53 @@ def load_session(path: str | Path) -> dict[str, Any]:
     return data
 
 
+def is_path_maze_session(session: Mapping[str, Any]) -> bool:
+    """Return True when the session uses the current 6x6 path-memory maze.
+
+    Rejects older beacon-task logs (larger grid, start not ``[0, 5]``).
+    """
+    trials = session.get("trials")
+    if not isinstance(trials, Sequence) or isinstance(trials, (str, bytes)):
+        return False
+    for trial in trials:
+        if not isinstance(trial, Mapping):
+            continue
+        path = trial.get("path") or trial.get("learned_route")
+        if not isinstance(path, Sequence) or isinstance(path, (str, bytes)):
+            continue
+        if len(path) < 2:
+            continue
+        try:
+            cells = [(int(cell[0]), int(cell[1])) for cell in path]
+        except (TypeError, ValueError, IndexError):
+            return False
+        if cells[0] != (0, 5):
+            return False
+        if any(not (0 <= x < 6 and 0 <= y < 6) for x, y in cells):
+            return False
+        return True
+    return False
+
+
 def load_sessions(
     data_dir: str | Path | None = None,
     *,
     pattern: str = "maze-pilot-log-*.json",
+    path_maze_only: bool = True,
 ) -> list[dict[str, Any]]:
     """Load every matching session log under ``data_dir``.
 
     ``data_dir`` defaults to ``DATA_DIR``. Files are sorted by path so the
-    order is stable across runs.
+    order is stable across runs. By default, beacon-task / non-6x6 logs are
+    skipped (``path_maze_only=True``).
     """
     root = _config.DATA_DIR if data_dir is None else Path(data_dir)
     if not root.is_dir():
         raise FileNotFoundError(f"data directory not found: {root}")
-    return [load_session(path) for path in sorted(root.glob(pattern))]
+    sessions = [load_session(path) for path in sorted(root.glob(pattern))]
+    if path_maze_only:
+        sessions = [session for session in sessions if is_path_maze_session(session)]
+    return sessions
 
 
 def _as_session_list(

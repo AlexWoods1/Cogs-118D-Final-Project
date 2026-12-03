@@ -30,8 +30,21 @@ from notebook.helper import (
     bic,
     choice_trials_from_sessions,
     compare_policies,
+    dirs_complexity_nats,
+    dirs_ego_complexity_nats,
+    dirs_ego_turns,
+    dirs_from_moves,
+    dirs_from_path,
+    dirs_from_trial,
+    dirs_turns,
+    ego_from_dirs,
+    ego_from_path,
     empirical_reward_table,
+    path_complexity_nats,
+    path_ego_complexity_nats,
+    path_turns,
     fit_policy,
+    is_path_maze_session,
     load_session,
     load_sessions,
     model_recovery,
@@ -154,17 +167,206 @@ def test_load_session_rejects_non_object(tmp_path: Path) -> None:
 
 
 def test_load_sessions_sorts_and_loads(tmp_path: Path) -> None:
+    path_maze_trials = [
+        {
+            "stage": "practice",
+            "path_color": "yellow",
+            "path": [
+                [0, 5],
+                [1, 5],
+                [2, 5],
+                [2, 4],
+                [2, 3],
+                [2, 2],
+                [3, 2],
+                [4, 2],
+                [5, 2],
+                [5, 1],
+                [5, 0],
+            ],
+        }
+    ]
     for name, participant in (("b.json", "2"), ("a.json", "1")):
         (tmp_path / name).write_text(
-            json.dumps(_session(participant=participant)), encoding="utf-8"
+            json.dumps(_session(participant=participant, trials=path_maze_trials)),
+            encoding="utf-8",
         )
     sessions = load_sessions(tmp_path, pattern="*.json")
     assert [s["participantIndex"] for s in sessions] == ["1", "2"]
 
 
+def test_load_sessions_skips_beacon_logs(tmp_path: Path) -> None:
+    good = _session(
+        participant="1",
+        trials=[
+            {
+                "path": [
+                    [0, 5],
+                    [0, 4],
+                    [0, 3],
+                    [0, 2],
+                    [0, 1],
+                    [0, 0],
+                    [1, 0],
+                    [2, 0],
+                    [3, 0],
+                    [4, 0],
+                    [5, 0],
+                ]
+            }
+        ],
+    )
+    bad = _session(
+        participant="2",
+        trials=[{"path": [[10, 2], [11, 2], [12, 2]]}],
+    )
+    (tmp_path / "good.json").write_text(json.dumps(good), encoding="utf-8")
+    (tmp_path / "bad.json").write_text(json.dumps(bad), encoding="utf-8")
+    assert is_path_maze_session(good)
+    assert not is_path_maze_session(bad)
+    sessions = load_sessions(tmp_path, pattern="*.json")
+    assert [s["participantIndex"] for s in sessions] == ["1"]
+    assert len(load_sessions(tmp_path, pattern="*.json", path_maze_only=False)) == 2
+
+
 def test_load_sessions_missing_dir_raises(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError, match="data directory not found"):
         load_sessions(tmp_path / "nope")
+
+
+def test_dirs_from_path_encodes_yellow_canonical() -> None:
+    yellow = [
+        [0, 5],
+        [1, 5],
+        [2, 5],
+        [2, 4],
+        [2, 3],
+        [2, 2],
+        [3, 2],
+        [4, 2],
+        [5, 2],
+        [5, 1],
+        [5, 0],
+    ]
+    assert dirs_from_path(yellow) == "RRUUURRRUU"
+    assert dirs_from_path([]) == ""
+    assert dirs_from_path([[0, 5]]) == ""
+
+
+def test_dirs_from_path_rejects_diagonal() -> None:
+    with pytest.raises(ValueError, match="non-orthogonal"):
+        dirs_from_path([[0, 5], [1, 4]])
+
+
+def test_dirs_from_moves_and_trial() -> None:
+    moves = [
+        {"event": "move", "dx": 1, "dy": 0},
+        {"event": "timeout"},
+        {"event": "move", "dx": 0, "dy": -1},
+        {"event": "move", "dx": 0, "dy": -1},
+    ]
+    assert dirs_from_moves(moves) == "RUU"
+    trial = {"path": [[0, 5], [0, 4], [1, 4]]}
+    assert dirs_from_trial(trial) == "UR"
+    assert dirs_from_trial({}) == ""
+
+
+def test_path_complexity_matches_dirs_and_ln2() -> None:
+    yellow_cells = [
+        [0, 5],
+        [1, 5],
+        [2, 5],
+        [2, 4],
+        [2, 3],
+        [2, 2],
+        [3, 2],
+        [4, 2],
+        [5, 2],
+        [5, 1],
+        [5, 0],
+    ]
+    # Five U and five R → p(a)=1/2 → C^π = ln 2 (ties across colors).
+    expected = math.log(2.0)
+    assert path_complexity_nats(yellow_cells) == pytest.approx(expected)
+    assert dirs_complexity_nats("RRUUURRRUU") == pytest.approx(expected)
+    assert dirs_complexity_nats("UUUUURRRRR") == pytest.approx(expected)
+    assert dirs_complexity_nats("") == 0.0
+
+
+def test_path_turns_matches_designed_colors() -> None:
+    assert dirs_turns("UUUUURRRRR") == 1
+    assert dirs_turns("RRUUURRRUU") == 3
+    assert dirs_turns("RUURURRURU") == 7
+    assert path_turns(
+        [
+            [0, 5],
+            [1, 5],
+            [2, 5],
+            [2, 4],
+            [2, 3],
+            [2, 2],
+            [3, 2],
+            [4, 2],
+            [5, 2],
+            [5, 1],
+            [5, 0],
+        ]
+    ) == 3
+    assert dirs_turns("") == 0
+
+
+def test_path_helpers_accept_json_strings() -> None:
+    cells = [
+        [0, 5],
+        [1, 5],
+        [2, 5],
+        [2, 4],
+        [2, 3],
+        [2, 2],
+        [3, 2],
+        [4, 2],
+        [5, 2],
+        [5, 1],
+        [5, 0],
+    ]
+    encoded = json.dumps(cells, separators=(",", ":"))
+    assert dirs_from_path(encoded) == "RRUUURRRUU"
+    assert ego_from_path(encoded) == "FFLFFRFFLF"
+    assert path_ego_complexity_nats(encoded) == pytest.approx(
+        dirs_ego_complexity_nats("RRUUURRRUU")
+    )
+
+
+def test_egocentric_encoding_and_complexity() -> None:
+    assert ego_from_dirs("UUUUURRRRR") == "FFFFFRFFFF"
+    assert ego_from_dirs("RRUUURRRUU") == "FFLFFRFFLF"
+    assert ego_from_dirs("RUURURRURU") == "FLFRLRFLRL"
+    yellow_cells = [
+        [0, 5],
+        [1, 5],
+        [2, 5],
+        [2, 4],
+        [2, 3],
+        [2, 2],
+        [3, 2],
+        [4, 2],
+        [5, 2],
+        [5, 1],
+        [5, 0],
+    ]
+    assert ego_from_path(yellow_cells) == "FFLFFRFFLF"
+    # Turn counts match across frames for U/R-only routes.
+    assert dirs_ego_turns("UUUUURRRRR") == 1
+    assert dirs_ego_turns("RRUUURRRUU") == 3
+    assert dirs_ego_turns("RUURURRURU") == 7
+    # Egocentric C^pi separates colors; allocentric C^pi ties at ln2.
+    green_c = dirs_ego_complexity_nats("UUUUURRRRR")
+    yellow_c = dirs_ego_complexity_nats("RRUUURRRUU")
+    red_c = dirs_ego_complexity_nats("RUURURRURU")
+    assert green_c < yellow_c < red_c
+    assert path_ego_complexity_nats(yellow_cells) == pytest.approx(yellow_c)
+    assert green_c == pytest.approx(0.325083, abs=1e-5)
+    assert red_c == pytest.approx(1.088900, abs=1e-5)
 
 
 # --- dataframe helpers ----------------------------------------------------------
