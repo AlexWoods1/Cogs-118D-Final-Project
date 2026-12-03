@@ -3,7 +3,7 @@
   "private": true,
   "version": "2.0.0",
   "type": "module",
-  "description": "Path-choice task on Vercel with Neon Postgres session storage (score + privacy ack)",
+  "description": "COGS 118D path-choice task (Vercel + Neon; score + privacy ack)",
   "scripts": {
     "build": "node scripts/build-path-choice.mjs",
     "deploy:prep": "npm run build",

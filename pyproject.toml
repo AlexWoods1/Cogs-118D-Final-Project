@@ -1,7 +1,7 @@
 [project]
 name = "cogs-118d-final-project"
 version = "0.1.0"
-description = "Seeded trial generation for the reflected-maze pilot"
+description = "COGS 118D path-choice task analysis and helpers"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = []

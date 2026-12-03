@@ -1,8 +1,10 @@
-# Cogs-118D-Final-Project
+# Path-choice maze (COGS 118D)
 
-Path-choice task: two routes flash on a 6×6 board; pick one and walk it from
-memory. Exact routes earn points. Source of truth for behavior lives under
-[`src/path-choice/`](src/path-choice/) (TypeScript).
+Two routes flash on a 6×6 board. The participant taps one start and walks that
+route from memory. Exact routes earn points.
+
+Live task source: [`src/path-choice/`](src/path-choice/) (TypeScript).  
+Changelog / run notes: [`UPDATE.md`](UPDATE.md).
 
 ```sh
 uv sync --locked --dev
@@ -56,7 +58,8 @@ Pilot complexity figures (chosen vs unchosen means, choice rates, Δ length):
 uv run python Analysis/path_choice_complexity_plots.py
 ```
 
-Primary outputs land in `Results/` (`*-mean-complexity.png`, `*-rates.png`, `*-offered.png`).
+Primary outputs land in `Results/` (`*-mean-complexity.png`, `*-rates.png`,
+`*-offered.png`).
 
 ## Legacy maze pilot
 
