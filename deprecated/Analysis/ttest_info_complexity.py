@@ -23,9 +23,10 @@ from pathlib import Path
 import numpy as np
 from scipy import stats
 
-ROOT = Path(__file__).resolve().parents[1]
+DEPRECATED = Path(__file__).resolve().parents[1]
+ROOT = DEPRECATED.parent
 ANALYSIS = Path(__file__).resolve().parent
-for path in (ROOT, ANALYSIS):
+for path in (DEPRECATED, ANALYSIS):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 

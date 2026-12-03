@@ -99,9 +99,21 @@ export function apart(a: PathRoute, b: PathRoute): boolean {
   });
 }
 
+/** Tradeoff: longer route is ≥2 moves longer and ≥2 turns simpler. */
 export function isConflict(a: PathRoute, b: PathRoute): boolean {
   const [L, S] = a.len > b.len ? [a, b] : [b, a];
   return L.len - S.len >= 2 && S.cx - L.cx >= 2;
+}
+
+/**
+ * Aligned (non-conflict / "random"): one route is strictly shorter and simpler;
+ * the other is longer and more complex. No length/complexity tradeoff.
+ */
+export function isAligned(a: PathRoute, b: PathRoute): boolean {
+  if (a.len === b.len || a.cx === b.cx) return false;
+  const aShorter = a.len < b.len;
+  const aSimpler = a.cx < b.cx;
+  return aShorter === aSimpler;
 }
 
 export function genPair(
@@ -113,8 +125,9 @@ export function genPair(
     const a = pickPath(pool, keys);
     const b = pickPath(pool, keys);
     if (!apart(a, b)) continue;
-    const c = isConflict(a, b);
-    if (type === 'conflict' ? !c : c) continue;
+    const ok =
+      type === 'conflict' ? isConflict(a, b) : isAligned(a, b);
+    if (!ok) continue;
     return [a, b];
   }
   return null;

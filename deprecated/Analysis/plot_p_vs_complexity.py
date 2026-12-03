@@ -11,8 +11,10 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT), str(ROOT / "Analysis")]
+DEPRECATED = Path(__file__).resolve().parents[1]
+ROOT = DEPRECATED.parent
+ANALYSIS = Path(__file__).resolve().parent
+sys.path[:0] = [str(DEPRECATED), str(ANALYSIS)]
 
 from computational_complexity import final_attempts, maze_from_log  # noqa: E402
 from ttest_info_complexity import path_complexity_nats  # noqa: E402

@@ -64,6 +64,35 @@ const rows =
 
 mkdirSync('Data', { recursive: true });
 
+function compactTrialForExport(trial) {
+  if (!trial || typeof trial !== 'object') return trial;
+  // Already compact (no derived analysis fields).
+  if (!('a_complexity' in trial) || !('points' in trial)) return trial;
+  const out = {
+    trial: trial.trial,
+    trial_type: trial.trial_type,
+    a_start: trial.a_start,
+    a_dirs: trial.a_dirs,
+    b_start: trial.b_start,
+    b_dirs: trial.b_dirs,
+    target: trial.target,
+    choice: trial.choice,
+    outcome: trial.outcome,
+    actions: trial.actions,
+    timestamp: trial.timestamp,
+  };
+  if (trial.initial_choice && trial.initial_choice !== trial.choice) {
+    out.initial_choice = trial.initial_choice;
+  }
+  if (trial.undos) out.undos = trial.undos;
+  if (trial.invalid_presses) out.invalid_presses = trial.invalid_presses;
+  if (trial.switches) out.switches = trial.switches;
+  if (typeof trial.deadline_ms === 'number' && trial.deadline_ms > 0) {
+    out.deadline_ms = trial.deadline_ms;
+  }
+  return out;
+}
+
 for (const row of rows) {
   const payload =
     row.payload && typeof row.payload === 'object' ? row.payload : {};
@@ -72,6 +101,13 @@ for (const row of rows) {
       ? Number(row.score)
       : Number(payload.score ?? payload.total_points ?? 0);
   const taskVersion = row.task_version || payload.taskVersion || 'unknown';
+  const rawTrials = Array.isArray(payload.trials) ? payload.trials : [];
+  const trials = rawTrials.map(compactTrialForExport);
+  const { moves: _moves, pid: _pid, ...restPayload } = payload;
+  const config =
+    restPayload.config && typeof restPayload.config === 'object'
+      ? (({ pid, ...cfg }) => cfg)(restPayload.config)
+      : restPayload.config;
   const out = {
     participant_index: row.participant_index,
     seed: row.seed,
@@ -81,41 +117,26 @@ for (const row of rows) {
     score,
     task_version: taskVersion,
     updated_at: row.updated_at,
-    ...payload,
+    ...restPayload,
+    config,
+    trials,
     score,
     taskVersion: payload.taskVersion || taskVersion,
   };
+  delete out.moves;
   const prefix =
-    String(taskVersion).startsWith('path-choice') || payload.a_complexity != null
+    String(taskVersion).startsWith('path-choice') ||
+    (trials[0] && (trials[0].a_dirs != null || trials[0].a_complexity != null))
       ? 'path-choice'
       : 'maze-pilot';
-  // Prefer seed from row; path-choice uses path-choice-v1.
   const path = `Data/${prefix}-log-${row.seed}-${row.participant_index}.json`;
   writeFileSync(path, JSON.stringify(out, null, 2));
-  const trials = Array.isArray(out.trials) ? out.trials : [];
   console.log(`=== TSN ${row.participant_index} ===`);
   console.log(
-    `updated ${row.updated_at} · task ${taskVersion} · score ${score} · trials ${trials.length}`,
+    `updated ${row.updated_at} · task ${taskVersion} · score ${score} · trials ${trials.length} · compact`,
   );
   if (out.analysis) {
     console.log('analysis', JSON.stringify(out.analysis, null, 2));
-  }
-  if (trials.length && trials[0] && 'points' in trials[0]) {
-    console.log(
-      'scores',
-      JSON.stringify(
-        trials.map((t) => ({
-          trial: t.trial,
-          type: t.trial_type,
-          choice: t.choice,
-          exact: t.exact,
-          points: t.points,
-          total: t.total_points,
-        })),
-        null,
-        2,
-      ),
-    );
   }
   console.log('wrote', path);
 }

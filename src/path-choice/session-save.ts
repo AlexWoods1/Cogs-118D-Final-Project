@@ -10,7 +10,6 @@ export function buildSessionPayload(partial: SessionPayload): SessionPayload {
   return {
     ...partial,
     phase: 'session',
-    moves: Array.isArray(partial.moves) ? partial.moves : [],
   };
 }
 

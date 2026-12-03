@@ -10,10 +10,15 @@ import argparse
 import csv
 import json
 import statistics
+import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from maze_pilot.path_choice import expand_trials, is_path_choice_session  # noqa: E402
 
 
 def discover_logs(data_dir: Path) -> list[Path]:
@@ -25,29 +30,17 @@ def discover_logs(data_dir: Path) -> list[Path]:
     for path in paths:
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))
-        except OSError, json.JSONDecodeError:
+        except (OSError, json.JSONDecodeError):
             continue
-        if payload.get("completed") is True or _is_path_choice(payload):
+        if payload.get("completed") is True or is_path_choice_session(payload):
             completed.append(path)
     return completed or paths
-
-
-def _is_path_choice(payload: Mapping[str, object]) -> bool:
-    if payload.get("taskVersion") == "path-choice-v1":
-        return True
-    if payload.get("task_version") == "path-choice-v1":
-        return True
-    trials = payload.get("trials")
-    if not isinstance(trials, list) or not trials:
-        return False
-    first = trials[0]
-    return isinstance(first, Mapping) and "a_complexity" in first and "points" in first
 
 
 def _as_float(value: object, default: float = 0.0) -> float:
     try:
         return float(value)  # type: ignore[arg-type]
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         return default
 
 
@@ -55,11 +48,9 @@ def session_score(payload: Mapping[str, object]) -> float:
     """Return session score from top-level field or last trial total_points."""
     if "score" in payload and payload["score"] is not None:
         return _as_float(payload["score"])
-    trials = payload.get("trials")
-    if isinstance(trials, list) and trials:
-        last = trials[-1]
-        if isinstance(last, Mapping) and "total_points" in last:
-            return _as_float(last["total_points"])
+    trials = expand_trials(payload)
+    if trials:
+        return _as_float(trials[-1].get("total_points"))
     return 0.0
 
 
@@ -70,14 +61,7 @@ def trial_rows(payload: Mapping[str, object], source: str) -> list[dict[str, obj
     )
     score = session_score(payload)
     rows: list[dict[str, object]] = []
-    trials = payload.get("trials")
-    if not isinstance(trials, list):
-        return rows
-    for trial in trials:
-        if not isinstance(trial, Mapping):
-            continue
-        if "a_complexity" not in trial:
-            continue
+    for trial in expand_trials(payload):
         row = dict(trial)
         row["participant_index"] = participant
         row["session_score"] = score

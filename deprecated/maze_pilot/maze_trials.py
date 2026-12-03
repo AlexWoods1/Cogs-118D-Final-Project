@@ -15,7 +15,7 @@ from pathlib import Path
 from random import Random
 from typing import Literal
 
-from maze_pilot.maze import (
+from .maze import (
     GOAL,
     HEIGHT,
     START,
@@ -26,12 +26,12 @@ from maze_pilot.maze import (
     practice_maze,
     test_maze,
 )
-from maze_pilot.session_cli import (
+from .session_cli import (
     add_output_arg,
     add_seed_participant_args,
     reject_negative_participant_index,
 )
-from maze_pilot.trial_config import (
+from .trial_config import (
     FLASH_MS,
     PARTICIPANT_EXPORT_COUNT,
     PATH_COLORS,

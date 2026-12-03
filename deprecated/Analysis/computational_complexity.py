@@ -23,9 +23,10 @@ import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+DEPRECATED = Path(__file__).resolve().parents[1]
+ROOT = DEPRECATED.parent
+if str(DEPRECATED) not in sys.path:
+    sys.path.insert(0, str(DEPRECATED))
 
 from maze_pilot.maze import (  # noqa: E402
     GOAL,

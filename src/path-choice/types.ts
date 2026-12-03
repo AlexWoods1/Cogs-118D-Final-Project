@@ -21,6 +21,8 @@ export interface SessionConfig {
   minLen: number;
   maxLen: number;
   flashMs: number;
+  /** ms of blank board after flash before pick. */
+  postFlashDelayMs: number;
   reward: number;
   moveCost: number;
   showScore: 'on' | 'off';
@@ -67,6 +69,29 @@ export interface TrialRow {
   timestamp: string;
 }
 
+/** Compact trial persisted to Neon / Data exports (derived fields omitted). */
+export interface CompactTrial {
+  trial: number;
+  trial_type: TrialType;
+  a_start: string;
+  a_dirs: string;
+  b_start: string;
+  b_dirs: string;
+  target: string;
+  choice: string;
+  outcome: Outcome;
+  actions: string;
+  timestamp: string;
+  initial_choice?: string;
+  undos?: number;
+  invalid_presses?: number;
+  switches?: number;
+  deadline_ms?: number;
+}
+
+/** Stored trial may be compact (DB) or full (in-memory / legacy). */
+export type StoredTrial = TrialRow | CompactTrial;
+
 export interface SessionPayload {
   clientSessionId: string;
   seed: string;
@@ -75,9 +100,9 @@ export interface SessionPayload {
   completed: boolean;
   score: number;
   taskVersion: string;
-  config: SessionConfig;
-  trials: TrialRow[];
-  moves: unknown[];
+  /** Session knobs without repeating participant id. */
+  config: Omit<SessionConfig, 'pid'> & { pid?: string };
+  trials: StoredTrial[];
   analysis: Record<string, unknown> | null;
   privacyAcknowledged: boolean;
 }

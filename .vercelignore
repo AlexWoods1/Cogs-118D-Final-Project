@@ -14,8 +14,13 @@ Results
 media
 tests
 tools
-scripts
+# Keep build-path-choice.mjs for Vercel `npm run build`; exclude local-only helpers.
+scripts/apply-schema.mjs
+scripts/export-sessions.mjs
+scripts/setup_mutmut_windows.ps1
 sql
+notebook
+deprecated
 .env
 .env.*
 !.env.example

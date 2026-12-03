@@ -52,9 +52,9 @@ uv run python Analysis/path_choice_cohort.py
 
 ## Legacy maze pilot
 
-Green/red path-maze code remains under [`maze_pilot/`](maze_pilot/) for tests
-and historical logs. Old figures and maze-only analysis scripts are in
-[`deprecated/`](deprecated/).
+Retired green/red path-maze code, tests, notebooks, and figures live under
+[`deprecated/`](deprecated/). The slim [`maze_pilot/`](maze_pilot/) package only
+exposes path-choice analysis helpers (`path_choice.py`).
 
 ## Testing
 

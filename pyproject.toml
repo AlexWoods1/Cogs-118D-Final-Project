@@ -33,22 +33,12 @@ target-version = ["py314"]
 
 [tool.mutmut]
 source_paths = [
-    "maze_pilot/maze.py",
-    "maze_pilot/maze_trials.py",
-    "maze_pilot/maze_viz.py",
+    "maze_pilot/path_choice.py",
     "notebook/helper",
 ]
 also_copy = [
     "main.py",
     "maze_pilot/__init__.py",
-    "maze_pilot/maze_viz.html",
-    "maze_pilot/maze_viz.js",
-    "maze_pilot/offline_html.py",
-    "maze_pilot/pilot_play.py",
-    "maze_pilot/pilot_play.html",
-    "maze_pilot/pilot_play.js",
-    "maze_pilot/session_cli.py",
-    "maze_pilot/trial_config.py",
     "notebook/__init__.py",
 ]
 

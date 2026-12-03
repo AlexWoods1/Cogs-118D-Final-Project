@@ -15,7 +15,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TypedDict, cast
 
-from maze_pilot.maze import (
+from .maze import (
     GOAL,
     HEIGHT,
     START,
@@ -24,14 +24,14 @@ from maze_pilot.maze import (
     classify_first_step,
     classify_route,
 )
-from maze_pilot.maze_trials import session_record
-from maze_pilot.offline_html import write_offline_html
-from maze_pilot.session_cli import (
+from .maze_trials import session_record
+from .offline_html import write_offline_html
+from .session_cli import (
     add_output_arg,
     add_seed_participant_args,
     reject_negative_participant_index,
 )
-from maze_pilot.trial_config import PARTICIPANT_EXPORT_COUNT
+from .trial_config import PARTICIPANT_EXPORT_COUNT
 
 type RouteChoice = str
 type FirstStep = str | None

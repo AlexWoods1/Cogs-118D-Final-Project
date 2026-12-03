@@ -193,7 +193,6 @@ function buildStoredPayload(body, fields) {
     taskVersion: fields.taskVersion,
     config,
     trials: fields.trials,
-    moves: fields.moves,
     analysis,
     privacyAcknowledged: fields.privacyAcknowledged,
   };
@@ -218,7 +217,6 @@ function validatePostBody(body) {
   const phase = String(body.phase ?? '').trim();
   const completed = Boolean(body.completed);
   const trials = Array.isArray(body.trials) ? body.trials : null;
-  const moves = Array.isArray(body.moves) ? body.moves : [];
   const scoreRaw = Number(body.score ?? 0);
   const score = Number.isFinite(scoreRaw) ? scoreRaw : 0;
   const taskVersion = String(body.taskVersion ?? body.task_version ?? 'path-choice-v1').trim()
@@ -246,8 +244,8 @@ function validatePostBody(body) {
   if (!trials) {
     return { error: 'trials must be an array' };
   }
-  if (trials.length > MAX_ARRAY_LENGTH || moves.length > MAX_ARRAY_LENGTH) {
-    return { error: 'trials or moves exceeds maximum length' };
+  if (trials.length > MAX_ARRAY_LENGTH) {
+    return { error: 'trials exceeds maximum length' };
   }
 
   return {
@@ -260,7 +258,6 @@ function validatePostBody(body) {
     taskVersion,
     privacyAcknowledged,
     trials,
-    moves,
   };
 }
 

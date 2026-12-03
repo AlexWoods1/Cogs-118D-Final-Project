@@ -10,7 +10,8 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[1]
+DEPRECATED = Path(__file__).resolve().parents[1]
+ROOT = DEPRECATED.parent
 DATA = ROOT / "Data"
 RESULTS = ROOT / "Results"
 PROBE_KINDS = ("green", "yellow", "red")

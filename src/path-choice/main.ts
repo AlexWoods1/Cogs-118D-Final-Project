@@ -23,6 +23,7 @@ import {
   isValidTsn,
   persistSession,
 } from './session-save.js';
+import { compactTrial } from './trial-compact.js';
 import type {
   Cell,
   Dir,
@@ -34,18 +35,21 @@ import type {
 
 const TASK_VERSION = 'path-choice-v1';
 const SEED = 'path-choice-v1';
-const CFG_IDS = [
-  'nTrials',
-  'conflictPct',
-  'minLen',
-  'maxLen',
-  'flashMs',
-  'reward',
-  'moveCost',
-  'showScore',
-  'dl0',
-  'dl1',
-] as const;
+/** Fixed study parameters (no experimenter UI). */
+const DEFAULT_CFG: Omit<SessionConfig, 'pid'> = {
+  nTrials: 30,
+  conflictPct: 50,
+  minLen: 3,
+  maxLen: 9,
+  flashMs: 2750,
+  /** Blank pause after flash before starts become tappable. */
+  postFlashDelayMs: 1000,
+  reward: 10,
+  moveCost: 0,
+  showScore: 'on',
+  dl0: 0,
+  dl1: 0,
+};
 
 const $ = <T extends HTMLElement>(id: string): T => {
   const el = document.getElementById(id);
@@ -72,24 +76,12 @@ interface TrialState {
   picks: { p: string; t: number }[];
   chosen: number | null;
   target: number;
-  state: 'idle' | 'flash' | 'pick' | 'move' | 'done';
+  state: 'idle' | 'flash' | 'gap' | 'pick' | 'move' | 'done';
   deadline: number;
   t0: number;
 }
 
-let CFG: SessionConfig = {
-  pid: 'anon',
-  nTrials: 30,
-  conflictPct: 50,
-  minLen: 3,
-  maxLen: 9,
-  flashMs: 3000,
-  reward: 10,
-  moveCost: 0,
-  showScore: 'on',
-  dl0: 0,
-  dl1: 0,
-};
+let CFG: SessionConfig = { pid: 'anon', ...DEFAULT_CFG };
 let pool: ReturnType<typeof buildPool> = { pool: {}, keys: [] };
 let Q: TrialType[] = [];
 let qi = 0;
@@ -133,6 +125,8 @@ function render(): void {
   if (!S) return;
   const P = S.paths || [];
   const flash = S.state === 'flash';
+  const showStarts =
+    S.state === 'flash' || S.state === 'pick' || S.state === 'move';
   const pathSet = new Set(flash ? P.flatMap((p) => p.cells.map(kc)) : []);
   const starts = new Set(P.map((p) => kc(p.start)));
   const ends = new Set(flash ? P.map((p) => kc(p.cells.at(-1)!)) : []);
@@ -141,7 +135,7 @@ function render(): void {
   cellEls.forEach((el, k) => {
     const cl = ['c'];
     if (pathSet.has(k)) cl.push('p');
-    if (starts.has(k) && S!.state !== 'done') {
+    if (starts.has(k) && showStarts) {
       cl.push('s');
       if (S!.state === 'pick') cl.push('pick');
     }
@@ -193,48 +187,13 @@ function ov(big: string, t: string, p: string, btn: string, fn: () => void): voi
 }
 
 function readCfg(): void {
-  const v = (id: string) => ($(id as 'pid') as HTMLInputElement).value;
-  const n = (id: string) => Math.max(0, +v(id) || 0);
-  let minLen = Math.min(9, Math.max(2, n('minLen') || 3));
-  let maxLen = Math.min(10, Math.max(3, n('maxLen') || 9));
-  if (maxLen < minLen) [minLen, maxLen] = [maxLen, minLen];
   CFG = {
-    pid: v('pid').trim() || 'anon',
-    nTrials: n('nTrials') || 30,
-    conflictPct: Math.min(100, n('conflictPct')),
-    minLen,
-    maxLen,
-    flashMs: n('flashMs') || 3000,
-    reward: n('reward'),
-    moveCost: n('moveCost'),
-    showScore: (v('showScore') as 'on' | 'off') || 'on',
-    dl0: n('dl0'),
-    dl1: n('dl1'),
+    ...DEFAULT_CFG,
+    pid: ($('pid') as HTMLInputElement).value.trim() || 'anon',
   };
-  try {
-    localStorage.setItem(
-      'pct-cfg',
-      JSON.stringify(Object.fromEntries(CFG_IDS.map((i) => [i, v(i)]))),
-    );
-  } catch {
-    /* ignore */
-  }
 }
 
-try {
-  const c = JSON.parse(localStorage.getItem('pct-cfg') || 'null') as Record<
-    string,
-    string
-  > | null;
-  if (c) for (const id of CFG_IDS) if (c[id] != null) ($(id) as HTMLInputElement).value = c[id];
-} catch {
-  /* ignore */
-}
-
-$('reward').oninput = () => {
-  $('ptsTxt').textContent = ($('reward') as HTMLInputElement).value || '0';
-};
-$('ptsTxt').textContent = ($('reward') as HTMLInputElement).value;
+$('ptsTxt').textContent = String(DEFAULT_CFG.reward);
 
 function updateStartEnabled(): void {
   const ack = ($('privacyAck') as HTMLInputElement).checked;
@@ -260,6 +219,7 @@ $('privacyModal').addEventListener('click', (e) => {
 });
 
 function currentPayload(completed: boolean) {
+  const { pid: _pid, ...configSansPid } = CFG;
   return buildSessionPayload({
     clientSessionId,
     seed: SEED,
@@ -268,9 +228,8 @@ function currentPayload(completed: boolean) {
     completed,
     score: fmt(score),
     taskVersion: TASK_VERSION,
-    config: CFG,
-    trials: data,
-    moves: [],
+    config: configSansPid,
+    trials: data.map(compactTrial),
     analysis: completed
       ? {
           total_points: fmt(score),
@@ -297,7 +256,7 @@ async function save(completed: boolean): Promise<void> {
 }
 
 function start(): void {
-  const err = $('intake-error');
+  const err = $('startup-error');
   err.textContent = '';
   if (!($('privacyAck') as HTMLInputElement).checked) {
     err.textContent = 'Acknowledge the privacy notice before starting.';
@@ -345,15 +304,24 @@ function start(): void {
     t0: 0,
   };
   render();
-  $('chip').textContent = 'Ready';
+  $('chip').textContent = 'Symbols';
   $('msg').textContent = '';
   bar(0);
   ov(
     '',
-    'Ready?',
-    'Two routes will flash on the board. When it clears, tap the start of one route and walk it to its end.',
-    'Begin',
-    next,
+    'Each symbol',
+    '★ Star marks where a route starts. ■ Square marks where it ends. When two routes flash, you will see two stars and two squares.',
+    'Next',
+    () => {
+      $('chip').textContent = 'Ready';
+      ov(
+        '',
+        'Ready?',
+        'Two routes will flash on the board. When it clears, tap a ★ start and walk that route to its ■ end.',
+        'Begin',
+        next,
+      );
+    },
   );
 }
 
@@ -399,14 +367,21 @@ function next(): void {
   bar(CFG.flashMs);
   later(() => {
     if (!S) return;
-    S.state = 'pick';
-    S.t0 = performance.now();
-    $('msg').textContent = 'Tap a start to choose';
+    S.state = 'gap';
+    $('msg').textContent = '';
     render();
-    if (S.deadline > 0) {
-      bar(S.deadline);
-      later(() => end('timeout'), S.deadline);
-    } else bar(0);
+    bar(CFG.postFlashDelayMs);
+    later(() => {
+      if (!S) return;
+      S.state = 'pick';
+      S.t0 = performance.now();
+      $('msg').textContent = 'Tap a start to choose';
+      render();
+      if (S.deadline > 0) {
+        bar(S.deadline);
+        later(() => end('timeout'), S.deadline);
+      } else bar(0);
+    }, CFG.postFlashDelayMs);
   }, CFG.flashMs);
 }
 
@@ -573,64 +548,20 @@ async function finishSession(): Promise<void> {
   const pl = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
   const ex = data.filter((d) => d.exact).length;
   $('endSub').textContent = `Participant ${CFG.pid} · ${pl(data.length, 'trial')} · ${pl(fmt(score), 'point')} · ${pl(ex, 'route')} walked exactly`;
-  const rate = (x: TrialRow[], f: 'chose_simpler' | 'chose_shorter' | 'chose_target') => {
+  const rate = (x: TrialRow[], f: 'chose_simpler' | 'chose_shorter') => {
     const v = x.filter((d) => d[f] !== '');
     return `${pct(v.filter((d) => d[f]).length, v.length)}<span class="small"> of ${v.length}</span>`;
   };
   const row = (name: string, x: TrialRow[]) =>
-    `<tr><td>${name}</td><td class="n">${x.length}</td><td class="n">${rate(x, 'chose_simpler')}</td><td class="n">${rate(x, 'chose_shorter')}</td><td class="n">${pct(x.filter((d) => d.exact).length, x.length)}</td><td class="n">${x.filter((d) => d.outcome === 'timeout').length}</td></tr>`;
+    `<tr><td>${name}</td><td class="n">${x.length}</td><td class="n">${rate(x, 'chose_simpler')}</td><td class="n">${rate(x, 'chose_shorter')}</td></tr>`;
   $('tType').innerHTML =
     row('All trials', data) +
-    row('Conflict (longer route is simpler)', data.filter((d) => d.conflict)) +
-    row('Other pairs', data.filter((d) => !d.conflict));
-  const trow = (name: string, x: TrialRow[]) =>
-    `<tr><td>${name}</td><td class="n">${x.length}</td><td class="n">${rate(x, 'chose_target')}</td></tr>`;
-  const by = (f: keyof TrialRow, v: string) => data.filter((d) => d[f] === v);
-  $('tTarget').innerHTML =
-    trow('All trials', data) +
-    trow('Target was simpler', by('target_complexity', 'simpler')) +
-    trow('Target was more complex', by('target_complexity', 'more complex')) +
-    trow('Target was equally complex', by('target_complexity', 'same')) +
-    trow('Target was shorter', by('target_length', 'shorter')) +
-    trow('Target was longer', by('target_length', 'longer')) +
-    trow('Target was the same length', by('target_length', 'same'));
-  ($('out') as HTMLTextAreaElement).value = toCsv();
+    row('Conflict (longer route is simpler)', data.filter((d) => d.trial_type === 'conflict')) +
+    row('Aligned (shorter route is simpler)', data.filter((d) => d.trial_type === 'random'));
   await save(true);
 }
 
-function toCsv(): string {
-  if (!data.length) return '';
-  const cols = Object.keys(data[0]) as (keyof TrialRow)[];
-  const q = (v: unknown) => {
-    const s = String(v);
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
-  return [cols.join(','), ...data.map((r) => cols.map((c) => q(r[c])).join(','))].join(
-    '\n',
-  );
-}
-
-async function copy(txt: string): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(txt);
-    $('cpMsg').textContent = 'Copied.';
-  } catch {
-    const out = $('out') as HTMLTextAreaElement;
-    out.value = txt;
-    out.select();
-    $('cpMsg').textContent = 'Select-all and copy from the box below.';
-  }
-}
-
 $('startBtn').onclick = start;
-$('again').onclick = () => {
-  $('end').classList.add('hide');
-  $('intro').classList.remove('hide');
-  ($('privacyAck') as HTMLInputElement).checked = false;
-  updateStartEnabled();
-};
-$('cpCsv').onclick = () => void copy(toCsv());
-$('cpJson').onclick = () => void copy(JSON.stringify(data, null, 1));
 document.querySelectorAll('.pad button[data-d]').forEach((b) => {
   (b as HTMLButtonElement).onclick = () => move((b as HTMLButtonElement).dataset.d as Dir);
 });

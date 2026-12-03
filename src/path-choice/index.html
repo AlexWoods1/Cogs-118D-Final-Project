@@ -15,8 +15,8 @@
   <p class="sub">Two routes flash on a 6×6 board. Pick one, then walk it from memory. Exact routes earn points.</p>
 
   <section id="intro" class="card">
-    <p style="margin-top:0"><b>Each trial:</b> two routes light up on the board for a few seconds. Each route has a ringed start square and a marked end square. Then the board clears and only the two start rings stay visible.</p>
-    <p><b>Your move:</b> tap the start of the route you want, then walk that route to its end with the arrow keys, WASD, the on-screen pad, or by tapping the next square. Misclicked? Press Back (or Backspace) to undo a step. Going back from the start lets you pick the other route.</p>
+    <p style="margin-top:0"><b>Each trial:</b> two routes light up on the board for about one and a half seconds. A <b>★ star</b> marks where each route starts and a <b>■ square</b> marks where it ends. The board clears for a moment, then the two start stars stay visible for you to choose.</p>
+    <p><b>Your move:</b> tap the ★ start of the route you want, then walk that route to its ■ end with the arrow keys, WASD, the on-screen pad, or by tapping the next square. Misclicked? Press Back (or Backspace) to undo a step. Going back from the start lets you pick the other route.</p>
     <p><b>Points:</b> you earn <b id="ptsTxt">10</b> points for every route you walk exactly, start to end. Leave the route, give up, or run out of time and the trial earns nothing.</p>
     <div class="grid2">
       <label>Participant TSN
@@ -31,28 +31,7 @@
         <span>I have read the data privacy notice and agree to participate with my task data recorded as described.</span>
       </label>
     </div>
-    <p id="intake-error" role="alert"></p>
-    <details>
-      <summary>Experimenter settings</summary>
-      <div class="grid2" style="margin-top:10px">
-        <label>Number of trials<input id="nTrials" type="number" min="1" value="30"></label>
-        <label>Share of conflict trials (%)<input id="conflictPct" type="number" min="0" max="100" value="50"></label>
-        <label>Shortest path (moves)<input id="minLen" type="number" min="2" max="9" value="3"></label>
-        <label>Longest path (moves)<input id="maxLen" type="number" min="3" max="10" value="9"></label>
-        <label>Flash time (ms)<input id="flashMs" type="number" min="250" step="250" value="3000"></label>
-        <label>Points for an exact route<input id="reward" type="number" min="0" value="10"></label>
-        <label>Points lost per move (0 = none)<input id="moveCost" type="number" min="0" step="0.5" value="0"></label>
-        <label>Show score to participant
-          <select id="showScore">
-            <option value="on">Yes, with feedback after each trial</option>
-            <option value="off">No</option>
-          </select>
-        </label>
-        <label>Response deadline, first trial (ms, 0 = none)<input id="dl0" type="number" min="0" step="500" value="0"></label>
-        <label>Response deadline, last trial (ms)<input id="dl1" type="number" min="0" step="500" value="0"></label>
-      </div>
-      <p class="small">Complexity is the number of turns in a route. In a conflict trial, the longer route is at least 2 moves longer and at least 2 turns simpler than the shorter one. Each trial also marks one route at random as a hidden target, which is never shown to the player. Other trials pair routes at random. Deadlines run from the moment the board clears and shrink linearly from the first trial to the last. With a per-move cost, an exact route earns the reward minus the cost times its length, so longer routes pay less.</p>
-    </details>
+    <p id="startup-error" role="alert"></p>
     <button class="pri" id="startBtn" disabled>Start</button>
   </section>
 
@@ -85,7 +64,7 @@
         <button class="d" data-d="D" aria-label="Down">↓</button>
         <button class="r" data-d="R" aria-label="Right">→</button>
       </div>
-      <p class="hint">Tap a start ring to choose · arrows or WASD to move · Backspace or Z to go back · Enter or Space to continue</p>
+      <p class="hint">Tap a ★ start to choose · arrows or WASD to move · Backspace or Z to go back · Enter or Space to continue</p>
       <p id="save-status" role="status" aria-live="polite"></p>
     </div>
   </section>
@@ -103,36 +82,11 @@
             <th class="n">Count</th>
             <th class="n">Chose simpler</th>
             <th class="n">Chose shorter</th>
-            <th class="n">Walked exactly</th>
-            <th class="n">Timeouts</th>
           </tr>
         </thead>
         <tbody id="tType"></tbody>
       </table>
     </div>
-    <h3 style="margin:0">Hidden target</h3>
-    <p class="small" style="margin:2px 0 0">One route per trial was picked at random as the target. The player never saw which one it was.</p>
-    <div class="scroll">
-      <table>
-        <thead>
-          <tr>
-            <th>Trials</th>
-            <th class="n">Count</th>
-            <th class="n">Chose target</th>
-          </tr>
-        </thead>
-        <tbody id="tTarget"></tbody>
-      </table>
-    </div>
-    <h3 style="margin:0">Trial data</h3>
-    <p class="small">One row per trial. Routes are a start square (row, column, counted from the top-left, starting at 0) plus moves (U, D, L, R). The actions column lists every press in order with its time (P = picked a start, B = back), in ms from the moment the board clears.</p>
-    <div class="row">
-      <button class="pri" id="cpCsv">Copy CSV</button>
-      <button class="ghost" id="cpJson">Copy JSON</button>
-      <button class="ghost" id="again">New session</button>
-      <span class="small" id="cpMsg" style="align-self:center"></span>
-    </div>
-    <textarea id="out" readonly></textarea>
     <p id="end-save-status" class="small" role="status"></p>
   </section>
 </div>
