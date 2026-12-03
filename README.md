@@ -50,6 +50,14 @@ Cohort table with **score** and simpler/shorter rates:
 uv run python Analysis/path_choice_cohort.py
 ```
 
+Pilot complexity figures (chosen vs unchosen means, choice rates, Δ length):
+
+```sh
+uv run python Analysis/path_choice_complexity_plots.py
+```
+
+Primary outputs land in `Results/` (`*-mean-complexity.png`, `*-rates.png`, `*-offered.png`).
+
 ## Legacy maze pilot
 
 Retired green/red path-maze code, tests, notebooks, and figures live under

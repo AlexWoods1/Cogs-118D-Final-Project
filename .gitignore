@@ -52,6 +52,10 @@ coverage.xml
 .pytest_cache/
 cover/
 /mutants/
+.pycache_mut/
+
+# Executed notebook dumps
+*_executed.ipynb
 
 # Translations
 *.mo

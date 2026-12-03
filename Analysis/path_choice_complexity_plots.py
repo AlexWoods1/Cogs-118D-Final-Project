@@ -12,21 +12,20 @@ equals the action-marginal entropy H(A) (nats):
 * **Allocentric** ``I_allo(S;A)`` — actions in U/D/L/R.
 * **Egocentric** ``I_ego(S;A)`` — same path re-encoded as F/L/R/B.
 
-Also writes figures under ``Results/``:
+Primary figures under ``Results/`` (default):
 
-1. Chosen vs unchosen path mutual information / C^π (egocentric by default).
-2. Chosen vs unchosen path length.
-3. Difference scores ΔI and ΔL by trial type (strip + mean ± 95% CI).
-4. Rates: % chose simpler / % chose shorter by trial type.
-5. Tradeoff plane: Δ length vs Δ I(S;A) by trial type.
-6. Offered/choice map: chosen path I(S;A) vs Δ length = L_chosen − L_unchosen.
-7. Pick RT vs |ΔI| and |Δ length|.
-8. Bar chart: mean chosen vs mean unchosen I(S;A).
+1. Mean chosen vs unchosen ``I(S;A)`` bars.
+2. Overall % chose simpler / shorter (with 95% CI).
+3. Chosen-path ``I(S;A)`` vs ``Δ`` length.
+
+Pass ``--all-figures`` for exploratory scatters (chosen×unchosen, deltas,
+tradeoff, pick RT).
 
 Example::
 
     uv run python Analysis/path_choice_complexity_plots.py
     uv run python Analysis/path_choice_complexity_plots.py --encoding allo
+    uv run python Analysis/path_choice_complexity_plots.py --all-figures
 """
 
 from __future__ import annotations
@@ -1131,7 +1130,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--encoding",
         choices=("ego", "allo"),
         default="ego",
-        help="Complexity encoding for the primary scatter (default: ego)",
+        help="Complexity encoding for the primary figures (default: ego)",
+    )
+    parser.add_argument(
+        "--all-figures",
+        action="store_true",
+        help="Also write exploratory scatters (complexity, length, deltas, …)",
     )
     args = parser.parse_args(argv)
 
@@ -1161,55 +1165,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     write_csv(rows, csv_path)
     print(f"wrote {csv_path}")
 
-    trial_types = [str(r["trial_type"]) for r in rows]
-    enc = "egocentric" if args.encoding == "ego" else "allocentric"
-    if args.encoding == "ego":
-        cx = [float(r["unchosen_ego_nats"]) for r in rows]
-        cy = [float(r["chosen_ego_nats"]) for r in rows]
-    else:
-        cx = [float(r["unchosen_allo_nats"]) for r in rows]
-        cy = [float(r["chosen_allo_nats"]) for r in rows]
-
-    complexity_png = args.out_dir / f"{stem}-complexity.png"
-    _scatter(
-        cx,
-        cy,
-        xlabel=rf"Unchosen {enc} $I(S;A)$ (nats)",
-        ylabel=rf"Chosen {enc} $I(S;A)$ (nats)",
-        title=rf"Policy complexity $I(S;A)$ · TSN {tsn}",
-        out=complexity_png,
-        trial_types=trial_types,
-        above_label="Chose more complex",
-        below_label="Chose simpler",
-    )
-    print(f"wrote {complexity_png}")
-
-    lx = [float(r["unchosen_len"]) for r in rows]
-    ly = [float(r["chosen_len"]) for r in rows]
-    length_png = args.out_dir / f"{stem}-length.png"
-    _scatter(
-        lx,
-        ly,
-        xlabel="Unchosen path length (moves)",
-        ylabel="Chosen path length (moves)",
-        title=f"Path length · TSN {tsn}",
-        out=length_png,
-        trial_types=trial_types,
-        discrete=True,
-        above_label="Chose longer",
-        below_label="Chose shorter",
-    )
-    print(f"wrote {length_png}")
-
-    deltas_png = args.out_dir / f"{stem}-deltas.png"
-    plot_difference_scores(
-        rows,
-        encoding=args.encoding,
-        tsn=tsn,
-        out=deltas_png,
-    )
-    print(f"wrote {deltas_png}")
-
     rates_png = args.out_dir / f"{stem}-rates.png"
     plot_choice_rates(
         rows,
@@ -1218,24 +1173,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         out=rates_png,
     )
     print(f"wrote {rates_png}")
-
-    tradeoff_png = args.out_dir / f"{stem}-tradeoff.png"
-    plot_tradeoff_plane(
-        rows,
-        encoding=args.encoding,
-        tsn=tsn,
-        out=tradeoff_png,
-    )
-    print(f"wrote {tradeoff_png}")
-
-    offered_png = args.out_dir / f"{stem}-offered.png"
-    plot_offered_pairs(
-        rows,
-        encoding=args.encoding,
-        tsn=tsn,
-        out=offered_png,
-    )
-    print(f"wrote {offered_png}")
 
     mean_bars_png = args.out_dir / f"{stem}-mean-complexity.png"
     plot_mean_complexity_bars(
@@ -1246,53 +1183,99 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     print(f"wrote {mean_bars_png}")
 
-    rt_png = args.out_dir / f"{stem}-pick-rt.png"
-    plot_pick_rt(
+    offered_png = args.out_dir / f"{stem}-offered.png"
+    plot_offered_pairs(
         rows,
         encoding=args.encoding,
         tsn=tsn,
-        out=rt_png,
+        out=offered_png,
     )
-    print(f"wrote {rt_png}")
+    print(f"wrote {offered_png}")
 
-    # Console summary for (1) and (3).
-    for name in _group_order(trial_types):
-        group = [r for r in rows if str(r["trial_type"]) == name]
+    if args.all_figures:
+        trial_types = [str(r["trial_type"]) for r in rows]
+        enc = "egocentric" if args.encoding == "ego" else "allocentric"
         if args.encoding == "ego":
-            d_i = [
-                float(r["chosen_ego_nats"]) - float(r["unchosen_ego_nats"])
-                for r in group
-            ]
+            cx = [float(r["unchosen_ego_nats"]) for r in rows]
+            cy = [float(r["chosen_ego_nats"]) for r in rows]
         else:
-            d_i = [
-                float(r["chosen_allo_nats"]) - float(r["unchosen_allo_nats"])
-                for r in group
-            ]
-        d_l = [float(r["chosen_len"]) - float(r["unchosen_len"]) for r in group]
-        mi, ei, _ = _mean_ci(d_i)
-        ml, el, _ = _mean_ci(d_l)
-        if args.encoding == "ego":
-            n_simple = sum(
-                1
-                for r in group
-                if float(r["chosen_ego_nats"]) < float(r["unchosen_ego_nats"])
-            )
-        else:
-            n_simple = sum(
-                1
-                for r in group
-                if float(r["chosen_allo_nats"]) < float(r["unchosen_allo_nats"])
-            )
-        n_short = sum(
-            1 for r in group if float(r["chosen_len"]) < float(r["unchosen_len"])
+            cx = [float(r["unchosen_allo_nats"]) for r in rows]
+            cy = [float(r["chosen_allo_nats"]) for r in rows]
+
+        complexity_png = args.out_dir / f"{stem}-complexity.png"
+        _scatter(
+            cx,
+            cy,
+            xlabel=rf"Unchosen {enc} $I(S;A)$ (nats)",
+            ylabel=rf"Chosen {enc} $I(S;A)$ (nats)",
+            title=rf"Policy complexity $I(S;A)$ · TSN {tsn}",
+            out=complexity_png,
+            trial_types=trial_types,
+            above_label="Chose more complex",
+            below_label="Chose simpler",
         )
-        n = len(group)
-        print(
-            f"{_display_type(name)}: "
-            f"ΔI mean={mi:.3f}±{ei:.3f}, ΔL mean={ml:.2f}±{el:.2f}; "
-            f"simpler={100 * n_simple / n:.0f}%, shorter={100 * n_short / n:.0f}% "
-            f"(n={n})"
+        print(f"wrote {complexity_png}")
+
+        length_png = args.out_dir / f"{stem}-length.png"
+        _scatter(
+            [float(r["unchosen_len"]) for r in rows],
+            [float(r["chosen_len"]) for r in rows],
+            xlabel="Unchosen path length (moves)",
+            ylabel="Chosen path length (moves)",
+            title=f"Path length · TSN {tsn}",
+            out=length_png,
+            trial_types=trial_types,
+            discrete=True,
+            above_label="Chose longer",
+            below_label="Chose shorter",
         )
+        print(f"wrote {length_png}")
+
+        deltas_png = args.out_dir / f"{stem}-deltas.png"
+        plot_difference_scores(
+            rows,
+            encoding=args.encoding,
+            tsn=tsn,
+            out=deltas_png,
+        )
+        print(f"wrote {deltas_png}")
+
+        tradeoff_png = args.out_dir / f"{stem}-tradeoff.png"
+        plot_tradeoff_plane(
+            rows,
+            encoding=args.encoding,
+            tsn=tsn,
+            out=tradeoff_png,
+        )
+        print(f"wrote {tradeoff_png}")
+
+        rt_png = args.out_dir / f"{stem}-pick-rt.png"
+        plot_pick_rt(
+            rows,
+            encoding=args.encoding,
+            tsn=tsn,
+            out=rt_png,
+        )
+        print(f"wrote {rt_png}")
+
+    if args.encoding == "ego":
+        n_simple = sum(
+            1
+            for r in rows
+            if float(r["chosen_ego_nats"]) < float(r["unchosen_ego_nats"])
+        )
+    else:
+        n_simple = sum(
+            1
+            for r in rows
+            if float(r["chosen_allo_nats"]) < float(r["unchosen_allo_nats"])
+        )
+    n_short = sum(1 for r in rows if float(r["chosen_len"]) < float(r["unchosen_len"]))
+    n = len(rows)
+    print(
+        f"overall: simpler={100 * n_simple / n:.0f}%, "
+        f"shorter={100 * n_short / n:.0f}% (n={n})"
+    )
     return 0
 
 
