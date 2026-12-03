@@ -11,7 +11,6 @@ __pycache__
 Analysis
 Data
 Results
-media
 tests
 tools
 # Keep build-path-choice.mjs for Vercel `npm run build`; exclude local-only helpers.
@@ -30,7 +29,5 @@ deprecated
 uv.lock
 pyproject.toml
 .python-version
-TRIAL_DESIGN.md
-main.py
 maze_pilot
 build

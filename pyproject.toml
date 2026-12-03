@@ -37,7 +37,6 @@ source_paths = [
     "notebook/helper",
 ]
 also_copy = [
-    "main.py",
     "maze_pilot/__init__.py",
     "notebook/__init__.py",
 ]
