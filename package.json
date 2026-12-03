@@ -1,16 +1,23 @@
 {
   "name": "cogs-118d-maze-pilot",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.0.0",
   "type": "module",
-  "description": "Green/red path maze on Vercel with Neon Postgres session storage",
+  "description": "Path-choice task on Vercel with Neon Postgres session storage (score + privacy ack)",
   "scripts": {
-    "build": "uv run python -m maze_pilot.pilot_play --seed 42 --participant-count 16 --output public/index.html",
+    "build": "node scripts/build-path-choice.mjs",
     "deploy:prep": "npm run build",
-    "db:schema": "node scripts/apply-schema.mjs"
+    "db:schema": "node scripts/apply-schema.mjs",
+    "export:sessions": "node scripts/export-sessions.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.0.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.8.0"
   },
   "engines": {
     "node": ">=20"

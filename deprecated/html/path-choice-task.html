@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Path Choice Task</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm lab instrument, quiet so the paths carry the colour
+   IDEA: a lit game board in a dark cabinet, like a memory arcade toy
+   PICTURE: the 6x6 board of white tiles, large; two blue routes flash, then only their start rings remain
+   COLOUR and TYPE: near-black housing, white tiles, blue paths, gold score; Space Grotesk
+   LAYOUT: modest title, cabinet with HUD + board + pad, data panel at the end */
+:root{color-scheme:light dark;--bg:light-dark(#e9ecf2,#0b0c10);--ink:light-dark(#14161c,#e7e9ef);--mut:light-dark(#5a6070,#9aa1b2);--card:light-dark(#fff,#15181f);--line:light-dark(#d6dae2,#262a35);--pc:#2f6bff;--frame:#2a2f3d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Space Grotesk",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1000px;margin:auto;padding:clamp(20px,4vw,48px) max(4vw,14px)}
+h1{font-size:clamp(30px,5vw,44px);line-height:1.05;margin:0 0 6px;text-wrap:balance}
+.sub{color:var(--mut);margin:0 0 22px;max-width:64ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:clamp(18px,3vw,28px)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px 18px}
+label{display:block;font-size:14px;color:var(--mut)}
+input,select{display:block;width:100%;margin-top:4px;font:inherit;font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid #7aa7ff;outline-offset:2px}
+button{font:inherit;font-weight:500;min-height:44px;padding:10px 20px;border-radius:12px;border:0;cursor:pointer;background:#1c2230;color:#fff}
+button.pri{background:#3b6cff}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+details{margin:16px 0}summary{cursor:pointer;font-weight:500;min-height:32px}
+.cab{background:#11131a;color:#e7e9ef;border-radius:24px;padding:clamp(12px,2.5vw,22px);box-shadow:0 30px 60px -30px #000a,inset 0 1px 0 #ffffff14;max-width:600px;margin:auto}
+.hud{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{font-size:14px;padding:5px 12px;border-radius:99px;background:#232836;white-space:nowrap}
+.chip.pts{background:#3a2f10;color:#ffd666;font-variant-numeric:tabular-nums}
+.msg{font-size:16px;font-weight:500;min-height:1.6em}
+.bar{height:6px;background:#232836;border-radius:9px;overflow:hidden;margin-bottom:12px}.bar i{display:block;height:100%;width:0;background:#9db8ff}
+.bwrap{position:relative}
+.board{display:grid;grid-template-columns:repeat(var(--n,6),minmax(0,1fr));grid-template-rows:repeat(var(--n,6),minmax(0,1fr));width:min(100%,520px);margin:auto;gap:clamp(3px,.8vw,5px);padding:clamp(6px,1.5vw,10px);background:#08090d;border-radius:16px;border:3px solid var(--frame);aspect-ratio:1;touch-action:manipulation}
+.c{position:relative;border-radius:18%;aspect-ratio:1;background:#f4f6fa;box-shadow:inset 0 -3px 0 #0000001f,inset 0 1px 0 #fff;cursor:pointer}
+.c.p{background:var(--pc);box-shadow:inset 0 -3px 0 #0004,inset 0 1px 0 #fff5,0 0 12px -2px var(--pc)}
+.c.s{outline:3px solid #11131a;outline-offset:-6px}.c.p.s{outline-color:#fff}
+.c.pick{animation:pulse 1.4s ease-in-out infinite}@keyframes pulse{50%{outline-color:#2f6bff}}
+.c.x::after{content:"";position:absolute;inset:34%;border-radius:3px;background:#fff;opacity:.95}
+.c.t::before,.c.me::before{content:"";position:absolute;inset:34%;border-radius:50%;background:#11131a;opacity:.8;z-index:1}
+.c.me::before{inset:18%;opacity:1;background:#2f6bff;box-shadow:0 0 0 3px #fff,0 0 14px 4px #2f6bff88}
+.board.shake{animation:sh .18s}@keyframes sh{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+.ov{position:absolute;inset:0;display:none;place-items:center;background:#08090dd9;border-radius:16px;padding:18px;text-align:center}
+.ov.on{display:grid}.ov h2{margin:0 0 6px;font-size:26px;line-height:1.1}.ov p{margin:0 0 14px;color:#b9bfcc;max-width:38ch}
+.ov .big{font-size:44px;font-weight:700;color:#ffd666;line-height:1;margin-bottom:8px;font-variant-numeric:tabular-nums}
+.pad{display:grid;grid-template-columns:repeat(3,64px);gap:6px;justify-content:center;margin-top:14px}
+.pad button{background:#232836;padding:0;font-size:20px}.pad .u{grid-column:2}.pad .l{grid-column:1;grid-row:2}.pad .d{grid-column:2;grid-row:2}.pad .r{grid-column:3;grid-row:2}
+.pad .b,.pad .f{font-size:15px;background:#343b4d}.pad .b{grid-column:3;grid-row:1}.pad .f{grid-column:1;grid-row:1}
+.hint{color:#8a90a0;font-size:13px;text-align:center;margin:8px 0 0}
+table{width:100%;border-collapse:collapse;font-size:15px;margin:10px 0 18px}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}
+textarea{width:100%;height:180px;font:13px/1.4 ui-monospace,monospace;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:10px}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
+.hide{display:none!important}
+.small{font-size:13px;color:var(--mut)}
+@media (prefers-reduced-motion:reduce){.board.shake,.c.pick{animation:none}}
+@media(max-width:600px){table{font-size:13px}}
+</style></head><body>
+<div class="wrap">
+<h1>Path choice task</h1>
+<p class="sub">Two routes flash on a 6×6 board. Pick one, then walk it from memory. Exact routes earn points.</p>
+
+<section id="intro" class="card">
+  <p style="margin-top:0"><b>Each trial:</b> two routes light up on the board for a few seconds. Each route has a ringed start square and a marked end square. Then the board clears and only the two start rings stay visible.</p>
+  <p><b>Your move:</b> tap the start of the route you want, then walk that route to its end with the arrow keys, WASD, the on-screen pad, or by tapping the next square. Misclicked? Press Back (or Backspace) to undo a step. Going back from the start lets you pick the other route.</p>
+  <p><b>Points:</b> you earn <b id="ptsTxt">10</b> points for every route you walk exactly, start to end. Leave the route, give up, or run out of time and the trial earns nothing.</p>
+  <div class="grid2">
+    <label>Participant ID<input id="pid" placeholder="e.g. P01" autocomplete="off"></label>
+  </div>
+  <details><summary>Experimenter settings</summary>
+    <div class="grid2" style="margin-top:10px">
+      <label>Number of trials<input id="nTrials" type="number" min="1" value="30"></label>
+      <label>Share of conflict trials (%)<input id="conflictPct" type="number" min="0" max="100" value="50"></label>
+      <label>Shortest path (moves)<input id="minLen" type="number" min="2" max="9" value="3"></label>
+      <label>Longest path (moves)<input id="maxLen" type="number" min="3" max="10" value="9"></label>
+      <label>Flash time (ms)<input id="flashMs" type="number" min="250" step="250" value="3000"></label>
+      <label>Points for an exact route<input id="reward" type="number" min="0" value="10"></label>
+      <label>Points lost per move (0 = none)<input id="moveCost" type="number" min="0" step="0.5" value="0"></label>
+      <label>Show score to participant<select id="showScore"><option value="on">Yes, with feedback after each trial</option><option value="off">No</option></select></label>
+      <label>Response deadline, first trial (ms, 0 = none)<input id="dl0" type="number" min="0" step="500" value="0"></label>
+      <label>Response deadline, last trial (ms)<input id="dl1" type="number" min="0" step="500" value="0"></label>
+    </div>
+    <p class="small">Complexity is the number of turns in a route. In a conflict trial, the longer route is at least 2 moves longer and at least 2 turns simpler than the shorter one. Each trial also marks one route at random as a hidden target, which is never shown to the player. Other trials pair routes at random. Deadlines run from the moment the board clears and shrink linearly from the first trial to the last. With a per-move cost, an exact route earns the reward minus the cost times its length, so longer routes pay less.</p>
+  </details>
+  <button class="pri" id="startBtn">Start</button>
+</section>
+
+<section id="game" class="hide">
+  <div class="cab">
+    <div class="hud"><span class="chips"><span class="chip" id="chip">Trial</span><span class="chip pts" id="pts">0 pts</span></span><span class="msg" id="msg"></span></div>
+    <div class="bar"><i id="bar"></i></div>
+    <div class="bwrap">
+      <div class="board" id="board" role="grid" aria-label="6 by 6 board"></div>
+      <div class="ov" id="ov"><div><div class="big" id="ovBig"></div><h2 id="ovT"></h2><p id="ovP"></p><button class="pri" id="ovB">Continue</button></div></div>
+    </div>
+    <div class="pad"><button class="f" id="doneBtn" aria-label="Give up on this trial">Give up</button><button class="u" data-d="U" aria-label="Up">↑</button><button class="b" id="backBtn" aria-label="Back one move">Back</button><button class="l" data-d="L" aria-label="Left">←</button><button class="d" data-d="D" aria-label="Down">↓</button><button class="r" data-d="R" aria-label="Right">→</button></div>
+    <p class="hint">Tap a start ring to choose · arrows or WASD to move · Backspace or Z to go back · Enter or Space to continue</p>
+  </div>
+</section>
+
+<section id="end" class="card hide">
+  <h2 style="margin:0 0 4px;font-size:28px">Session complete</h2>
+  <p class="small" id="endSub"></p>
+  <h3 style="margin:18px 0 0">Simpler vs shorter</h3>
+  <p class="small" style="margin:2px 0 0">Complexity is the number of turns in a route. Each rate leaves out trials where the two routes tie on that measure or no route was picked; "of n" is the number of trials counted.</p>
+  <div class="scroll"><table><thead><tr><th>Trials</th><th class="n">Count</th><th class="n">Chose simpler</th><th class="n">Chose shorter</th><th class="n">Walked exactly</th><th class="n">Timeouts</th></tr></thead><tbody id="tType"></tbody></table></div>
+  <h3 style="margin:0">Hidden target</h3>
+  <p class="small" style="margin:2px 0 0">One route per trial was picked at random as the target. The player never saw which one it was.</p>
+  <div class="scroll"><table><thead><tr><th>Trials</th><th class="n">Count</th><th class="n">Chose target</th></tr></thead><tbody id="tTarget"></tbody></table></div>
+  <h3 style="margin:0">Trial data</h3>
+  <p class="small">One row per trial. Routes are a start square (row, column, counted from the top-left, starting at 0) plus moves (U, D, L, R). The actions column lists every press in order with its time (P = picked a start, B = back), in ms from the moment the board clears.</p>
+  <div class="row"><button class="pri" id="cpCsv">Copy CSV</button><button class="ghost" id="cpJson">Copy JSON</button><button class="ghost" id="again">New session</button><span class="small" id="cpMsg" style="align-self:center"></span></div>
+  <textarea id="out" readonly></textarea>
+</section>
+</div>
+
+<script>
+{
+const N=6,DIRS={U:[-1,0],D:[1,0],L:[0,-1],R:[0,1]};
+const key=(r,c)=>r*N+c,kc=p=>key(p[0],p[1]),inB=(r,c)=>r>=0&&c>=0&&r<N&&c<N,same=(a,b)=>a[0]===b[0]&&a[1]===b[1];
+const rnd=n=>Math.floor(Math.random()*n),shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
+function cellsFrom(s,d){const p=[s.slice()];for(const ch of d){const q=p[p.length-1];p.push([q[0]+DIRS[ch][0],q[1]+DIRS[ch][1]])}return p}
+function dirsOf(p){let s='';for(let i=1;i<p.length;i++){const dr=p[i][0]-p[i-1][0],dc=p[i][1]-p[i-1][1];s+=dr<0?'U':dr>0?'D':dc<0?'L':'R'}return s}
+function turns(d){let t=0;for(let i=1;i<d.length;i++)if(d[i]!==d[i-1])t++;return t}
+/* Complexity = number of turns: how many times the route changes direction, i.e. how many extra instructions it takes to describe. */
+const complexity=d=>turns(d);
+
+/* Paths: random start, each bends in only one vertical and one horizontal direction (e.g. up + right), so no loops. */
+function randPath(L){const s=[rnd(N),rnd(N)],v='UD'[rnd(2)],h='LR'[rnd(2)],st=Math.random();let cur=Math.random()<.5?v:h,d='';
+  for(let i=0;i<L;i++){if(i>0&&Math.random()>st)cur=cur===v?h:v;d+=cur}
+  const c=cellsFrom(s,d);if(c.some(p=>!inB(...p)))return null;return {start:s,dirs:d,cells:c,len:L,turns:turns(d),cx:complexity(d)}}
+let POOL={},PKEYS=[];
+function buildPool(){POOL={};for(let i=0;i<40000;i++){const L=CFG.minLen+rnd(CFG.maxLen-CFG.minLen+1),p=randPath(L);if(p)(POOL[p.len+'-'+p.cx]=POOL[p.len+'-'+p.cx]||[]).push(p)}PKEYS=Object.keys(POOL)}
+const pickPath=()=>{const g=POOL[PKEYS[rnd(PKEYS.length)]];return g[rnd(g.length)]};
+/* the two routes may not share or touch squares, so they can't be confused */
+function apart(a,b){const A=new Set(a.cells.map(kc));return b.cells.every(([r,c])=>!A.has(key(r,c))&&Object.values(DIRS).every(([dr,dc])=>!A.has(key(r+dr,c+dc))||!inB(r+dr,c+dc)))}
+function isConflict(a,b){const [L,S]=a.len>b.len?[a,b]:[b,a];return L.len-S.len>=2&&S.cx-L.cx>=2}
+function genPair(type){for(let i=0;i<30000;i++){const a=pickPath(),b=pickPath();if(!apart(a,b))continue;const c=isConflict(a,b);if(type==='conflict'?!c:c)continue;return [a,b]}return null}
+
+/* ---------- board ---------- */
+const $=id=>document.getElementById(id),board=$('board');
+board.style.setProperty('--n',N);board.innerHTML=Array.from({length:N*N},(_,k)=>`<div class="c" data-k="${k}" role="gridcell"></div>`).join('');
+const cellEls=[...board.children];
+let CFG={},Q=[],qi=0,S=null,data=[],timers=[],raf=0,score=0;
+function render(){
+  const P=S.paths||[],flash=S.state==='flash',pathSet=new Set(flash?P.flatMap(p=>p.cells.map(kc)):[]),starts=new Set(P.map(p=>kc(p.start))),ends=new Set(flash?P.map(p=>kc(p.cells.at(-1))):[]);
+  const trail=new Set(S.user.map(kc)),me=S.user.length?kc(S.user.at(-1)):-1;
+  cellEls.forEach((el,k)=>{const cl=['c'];if(pathSet.has(k))cl.push('p');if(starts.has(k)&&S.state!=='done'){cl.push('s');if(S.state==='pick')cl.push('pick')}if(ends.has(k))cl.push('x');
+    if(k===me)cl.push('me');else if(trail.has(k))cl.push('t');el.className=cl.join(' ')})}
+function bar(ms){cancelAnimationFrame(raf);const b=$('bar'),t0=performance.now();if(!(ms>0)){b.style.width='0';return}
+  const step=()=>{const f=Math.min(1,(performance.now()-t0)/ms);b.style.width=(100-f*100)+'%';if(f<1)raf=requestAnimationFrame(step)};step()}
+const later=(fn,ms)=>timers.push(setTimeout(fn,ms));
+function clearT(){timers.forEach(clearTimeout);timers=[];cancelAnimationFrame(raf)}
+function ov(big,t,p,btn,fn){$('ovBig').textContent=big;$('ovBig').classList.toggle('hide',!big);$('ovT').textContent=t;$('ovP').textContent=p;$('ovB').textContent=btn;$('ov').classList.add('on');$('ovB').onclick=()=>{$('ov').classList.remove('on');fn()};$('ovB').focus({preventScroll:true})}
+const fmt=x=>Math.round(x*10)/10;
+function setScore(){$('pts').textContent=fmt(score)+' pts';$('pts').classList.toggle('hide',CFG.showScore==='off')}
+
+/* ---------- session ---------- */
+const IDS=['nTrials','conflictPct','minLen','maxLen','flashMs','reward','moveCost','showScore','dl0','dl1'];
+function readCfg(){const v=id=>$(id).value,n=id=>Math.max(0,+$(id).value||0);
+  let minLen=Math.min(9,Math.max(2,n('minLen')||3)),maxLen=Math.min(10,Math.max(3,n('maxLen')||9));if(maxLen<minLen)[minLen,maxLen]=[maxLen,minLen];
+  CFG={pid:v('pid').trim()||'anon',nTrials:n('nTrials')||30,conflictPct:Math.min(100,n('conflictPct')),minLen,maxLen,flashMs:n('flashMs')||3000,reward:n('reward'),moveCost:n('moveCost'),showScore:v('showScore'),dl0:n('dl0'),dl1:n('dl1')};
+  try{localStorage.setItem('pct-cfg',JSON.stringify(Object.fromEntries(IDS.map(i=>[i,$(i).value]))))}catch(e){}}
+try{const c=JSON.parse(localStorage.getItem('pct-cfg')||'null');if(c)for(const id of IDS)if(c[id]!=null)$(id).value=c[id]}catch(e){}
+$('reward').oninput=()=>$('ptsTxt').textContent=$('reward').value||0;$('ptsTxt').textContent=$('reward').value;
+function start(){
+  readCfg();buildPool();data=[];score=0;qi=0;setScore();
+  const nc=Math.round(CFG.nTrials*CFG.conflictPct/100);Q=shuffle(Array.from({length:CFG.nTrials},(_,i)=>i<nc?'conflict':'random'));
+  $('intro').classList.add('hide');$('end').classList.add('hide');$('game').classList.remove('hide');
+  S={paths:[],user:[],state:'idle'};render();$('chip').textContent='Ready';$('msg').textContent='';bar(0);
+  ov('','Ready?','Two routes will flash on the board. When it clears, tap the start of one route and walk it to its end.','Begin',next)}
+function next(){clearT();if(qi>=Q.length)return finishSession();const type=Q[qi++];
+  const pair=genPair(type);if(!pair){console.warn('No pair found for',type);return next()}
+  S={type,idx:qi,paths:pair,user:[],actions:[],undos:0,invalid:0,picks:[],chosen:null,target:rnd(2),state:'flash'}; /* target is random and never shown to the player */
+  S.deadline=CFG.dl0>0?Math.round(Q.length>1?CFG.dl0+(CFG.dl1-CFG.dl0)*(qi-1)/(Q.length-1):CFG.dl0):0;
+  $('chip').textContent=`Trial ${qi}/${Q.length}`;$('msg').textContent='Look at both routes';render();bar(CFG.flashMs);
+  later(()=>{S.state='pick';S.t0=performance.now();$('msg').textContent='Tap a start to choose';render();
+    if(S.deadline>0){bar(S.deadline);later(()=>end('timeout'),S.deadline)}else bar(0)},CFG.flashMs)}
+function shake(){if(!S)return;S.invalid++;board.classList.remove('shake');void board.offsetWidth;board.classList.add('shake')}
+function log(a){S.actions.push(a+'@'+Math.round(performance.now()-S.t0))}
+const lbl=i=>'AB'[i];
+function pick(i){S.chosen=i;S.picks.push({p:lbl(i),t:Math.round(performance.now()-S.t0)});S.user=[S.paths[i].start];S.state='move';log('P'+lbl(i));$('msg').textContent='Walk your route to its end';render()}
+function back(){if(!S||S.state!=='move')return;
+  if(S.user.length<2){S.user=[];S.chosen=null;S.state='pick';S.undos++;log('B');$('msg').textContent='Tap a start to choose';render();return}
+  S.user.pop();S.undos++;log('B');render()}
+function move(ch){if(!S)return;if(S.state==='pick')return shake();if(S.state!=='move')return;
+  const cur=S.user.at(-1),nx=[cur[0]+DIRS[ch][0],cur[1]+DIRS[ch][1]],prev=S.user.at(-2);
+  if(prev&&same(prev,nx))return back();
+  const occ=new Set(S.user.map(kc));if(!inB(...nx)||occ.has(kc(nx)))return shake();
+  S.user.push(nx);log(ch);render();
+  if(S.paths.some(p=>same(p.cells.at(-1),nx)))end('reached')}
+function end(outcome){if(!S||(S.state!=='move'&&S.state!=='pick'))return;S.state='done';clearT();bar(0);
+  const [A,B]=S.paths,ud=dirsOf(S.user),ch=S.chosen,cp=ch==null?null:S.paths[ch];
+  const cmp=(x,y)=>x<y?'A':y<x?'B':'equal',shorter=cmp(A.len,B.len),simpler=cmp(A.cx,B.cx);
+  const T=S.paths[S.target],O=S.paths[1-S.target],tg=lbl(S.target);
+  const exact=!!cp&&outcome==='reached'&&ud===cp.dirs,earned=exact?Math.max(0,CFG.reward-CFG.moveCost*cp.len):0;score+=earned;
+  const sq=p=>p.start.join(','),chosenL=ch==null?'none':lbl(ch);
+  const r={participant:CFG.pid,trial:S.idx,trial_type:S.type,conflict:isConflict(A,B),flash_ms:CFG.flashMs,deadline_ms:S.deadline||'',
+    a_start:sq(A),a_dirs:A.dirs,a_len:A.len,a_complexity:A.cx,b_start:sq(B),b_dirs:B.dirs,b_len:B.len,b_complexity:B.cx,shorter,simpler,
+    target:tg,target_length:T.len<O.len?'shorter':T.len>O.len?'longer':'same',target_complexity:T.cx<O.cx?'simpler':T.cx>O.cx?'more complex':'same',
+    initial_choice:S.picks[0]?.p||'none',choice:chosenL,chose_shorter:shorter==='equal'||ch==null?'':chosenL===shorter,chose_simpler:simpler==='equal'||ch==null?'':chosenL===simpler,chose_target:ch==null?'':chosenL===tg,
+    user_dirs:ud,outcome,exact,points:fmt(earned),total_points:fmt(score),
+    pick_rt:S.picks[0]?.t??'',total_rt:S.actions.length?+S.actions.at(-1).split('@')[1]:'',switches:Math.max(0,S.picks.length-1),undos:S.undos,invalid_presses:S.invalid,actions:S.actions.join(' '),timestamp:new Date().toISOString()};
+  data.push(r);setScore();
+  const t=exact?'Route complete':outcome==='timeout'?'Time’s up':outcome==='gave-up'?'Trial skipped':'Off the route';
+  const p=exact?'You walked the route exactly.':outcome==='reached'?'You reached an end, but not along the route you picked.':outcome==='timeout'?'No points this trial.':'No points this trial.';
+  const last=qi>=Q.length;
+  later(()=>CFG.showScore==='on'?ov('+'+fmt(earned),t,p,last?'Finish':'Next trial',next):ov('','Trial complete',`${qi} of ${Q.length} done.`,last?'Finish':'Next trial',next),250)}
+function pct(a,b){return b?Math.round(100*a/b)+'%':'–'}
+function finishSession(){S=null;$('game').classList.add('hide');$('end').classList.remove('hide');
+  $('endSub').textContent=(()=>{const pl=(n,w)=>n+' '+w+(n===1?'':'s'),ex=data.filter(d=>d.exact).length;return `Participant ${CFG.pid} · ${pl(data.length,'trial')} · ${pl(fmt(score),'point')} · ${pl(ex,'route')} walked exactly`})();
+  const rate=(x,f)=>{const v=x.filter(d=>d[f]!=='');return `${pct(v.filter(d=>d[f]).length,v.length)}<span class="small"> of ${v.length}</span>`};
+  const row=(name,x)=>`<tr><td>${name}</td><td class="n">${x.length}</td><td class="n">${rate(x,'chose_simpler')}</td><td class="n">${rate(x,'chose_shorter')}</td><td class="n">${pct(x.filter(d=>d.exact).length,x.length)}</td><td class="n">${x.filter(d=>d.outcome==='timeout').length}</td></tr>`;
+  $('tType').innerHTML=row('All trials',data)+row('Conflict (longer route is simpler)',data.filter(d=>d.conflict))+row('Other pairs',data.filter(d=>!d.conflict));
+  const trow=(name,x)=>`<tr><td>${name}</td><td class="n">${x.length}</td><td class="n">${rate(x,'chose_target')}</td></tr>`,by=(f,v)=>data.filter(d=>d[f]===v);
+  $('tTarget').innerHTML=trow('All trials',data)+trow('Target was simpler',by('target_complexity','simpler'))+trow('Target was more complex',by('target_complexity','more complex'))+trow('Target was equally complex',by('target_complexity','same'))
+    +trow('Target was shorter',by('target_length','shorter'))+trow('Target was longer',by('target_length','longer'))+trow('Target was the same length',by('target_length','same'));
+  $('out').value=toCsv()}
+function toCsv(){if(!data.length)return'';const cols=Object.keys(data[0]),q=v=>{v=String(v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};return [cols.join(','),...data.map(r=>cols.map(c=>q(r[c])).join(','))].join('\n')}
+async function copy(txt){try{await navigator.clipboard.writeText(txt);$('cpMsg').textContent='Copied.'}catch(e){$('out').value=txt;$('out').select();$('cpMsg').textContent='Select-all and copy from the box below.'}}
+
+/* ---------- input ---------- */
+$('startBtn').onclick=start;$('again').onclick=()=>{$('end').classList.add('hide');$('intro').classList.remove('hide')};
+$('cpCsv').onclick=()=>copy(toCsv());$('cpJson').onclick=()=>copy(JSON.stringify(data,null,1));
+document.querySelectorAll('.pad button[data-d]').forEach(b=>b.onclick=()=>move(b.dataset.d));$('backBtn').onclick=back;$('doneBtn').onclick=()=>end('gave-up');
+board.addEventListener('click',e=>{const el=e.target.closest('.c');if(!el||!S)return;const k=+el.dataset.k,r=Math.floor(k/N),c=k%N;
+  if(S.state==='pick'){const i=S.paths.findIndex(p=>kc(p.start)===k);if(i>=0)pick(i);else shake();return}
+  if(S.state!=='move')return;const cur=S.user.at(-1),dr=r-cur[0],dc=c-cur[1];if(Math.abs(dr)+Math.abs(dc)!==1)return;move(dr<0?'U':dr>0?'D':dc<0?'L':'R')});
+const KM={ArrowUp:'U',ArrowDown:'D',ArrowLeft:'L',ArrowRight:'R',w:'U',s:'D',a:'L',d:'R',W:'U',S:'D',A:'L',D:'R'},BK=new Set(['Backspace','z','Z']);
+document.addEventListener('keydown',e=>{if($('game').classList.contains('hide'))return;
+  if($('ov').classList.contains('on')){if(e.key==='Enter'||e.key===' '){e.preventDefault();$('ovB').click()}return}
+  if(KM[e.key]){e.preventDefault();move(KM[e.key])}else if(BK.has(e.key)){e.preventDefault();back()}});
+}
+</script>
+</body></html>

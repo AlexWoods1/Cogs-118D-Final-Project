@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Path Choice Task</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<div class="wrap">
+  <h1>Path choice task</h1>
+  <p class="sub">Two routes flash on a 6×6 board. Pick one, then walk it from memory. Exact routes earn points.</p>
+
+  <section id="intro" class="card">
+    <p style="margin-top:0"><b>Each trial:</b> two routes light up on the board for a few seconds. Each route has a ringed start square and a marked end square. Then the board clears and only the two start rings stay visible.</p>
+    <p><b>Your move:</b> tap the start of the route you want, then walk that route to its end with the arrow keys, WASD, the on-screen pad, or by tapping the next square. Misclicked? Press Back (or Backspace) to undo a step. Going back from the start lets you pick the other route.</p>
+    <p><b>Points:</b> you earn <b id="ptsTxt">10</b> points for every route you walk exactly, start to end. Leave the route, give up, or run out of time and the trial earns nothing.</p>
+    <div class="grid2">
+      <label>Participant TSN
+        <input id="pid" inputmode="numeric" pattern="\d{9}" minlength="9" maxlength="9" placeholder="9-digit TSN" autocomplete="off" required>
+      </label>
+    </div>
+    <div class="privacy-box" id="privacyBox">
+      <p id="privacyNotice"></p>
+      <p class="small"><a href="#privacy" id="privacyLink">Read the full privacy policy</a></p>
+      <label class="consent">
+        <input type="checkbox" id="privacyAck">
+        <span>I have read the data privacy notice and agree to participate with my task data recorded as described.</span>
+      </label>
+    </div>
+    <p id="intake-error" role="alert"></p>
+    <details>
+      <summary>Experimenter settings</summary>
+      <div class="grid2" style="margin-top:10px">
+        <label>Number of trials<input id="nTrials" type="number" min="1" value="30"></label>
+        <label>Share of conflict trials (%)<input id="conflictPct" type="number" min="0" max="100" value="50"></label>
+        <label>Shortest path (moves)<input id="minLen" type="number" min="2" max="9" value="3"></label>
+        <label>Longest path (moves)<input id="maxLen" type="number" min="3" max="10" value="9"></label>
+        <label>Flash time (ms)<input id="flashMs" type="number" min="250" step="250" value="3000"></label>
+        <label>Points for an exact route<input id="reward" type="number" min="0" value="10"></label>
+        <label>Points lost per move (0 = none)<input id="moveCost" type="number" min="0" step="0.5" value="0"></label>
+        <label>Show score to participant
+          <select id="showScore">
+            <option value="on">Yes, with feedback after each trial</option>
+            <option value="off">No</option>
+          </select>
+        </label>
+        <label>Response deadline, first trial (ms, 0 = none)<input id="dl0" type="number" min="0" step="500" value="0"></label>
+        <label>Response deadline, last trial (ms)<input id="dl1" type="number" min="0" step="500" value="0"></label>
+      </div>
+      <p class="small">Complexity is the number of turns in a route. In a conflict trial, the longer route is at least 2 moves longer and at least 2 turns simpler than the shorter one. Each trial also marks one route at random as a hidden target, which is never shown to the player. Other trials pair routes at random. Deadlines run from the moment the board clears and shrink linearly from the first trial to the last. With a per-move cost, an exact route earns the reward minus the cost times its length, so longer routes pay less.</p>
+    </details>
+    <button class="pri" id="startBtn" disabled>Start</button>
+  </section>
+
+  <section id="game" class="hide">
+    <div class="cab">
+      <div class="hud">
+        <span class="chips">
+          <span class="chip" id="chip">Trial</span>
+          <span class="chip pts" id="pts">0 pts</span>
+        </span>
+        <span class="msg" id="msg"></span>
+      </div>
+      <div class="bar"><i id="bar"></i></div>
+      <div class="bwrap">
+        <div class="board" id="board" role="grid" aria-label="6 by 6 board"></div>
+        <div class="ov" id="ov">
+          <div>
+            <div class="big" id="ovBig"></div>
+            <h2 id="ovT"></h2>
+            <p id="ovP"></p>
+            <button class="pri" id="ovB">Continue</button>
+          </div>
+        </div>
+      </div>
+      <div class="pad">
+        <button class="f" id="doneBtn" aria-label="Give up on this trial">Give up</button>
+        <button class="u" data-d="U" aria-label="Up">↑</button>
+        <button class="b" id="backBtn" aria-label="Back one move">Back</button>
+        <button class="l" data-d="L" aria-label="Left">←</button>
+        <button class="d" data-d="D" aria-label="Down">↓</button>
+        <button class="r" data-d="R" aria-label="Right">→</button>
+      </div>
+      <p class="hint">Tap a start ring to choose · arrows or WASD to move · Backspace or Z to go back · Enter or Space to continue</p>
+      <p id="save-status" role="status" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <section id="end" class="card hide">
+    <h2 style="margin:0 0 4px;font-size:28px">Session complete</h2>
+    <p class="small" id="endSub"></p>
+    <h3 style="margin:18px 0 0">Simpler vs shorter</h3>
+    <p class="small" style="margin:2px 0 0">Complexity is the number of turns in a route. Each rate leaves out trials where the two routes tie on that measure or no route was picked; "of n" is the number of trials counted.</p>
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Trials</th>
+            <th class="n">Count</th>
+            <th class="n">Chose simpler</th>
+            <th class="n">Chose shorter</th>
+            <th class="n">Walked exactly</th>
+            <th class="n">Timeouts</th>
+          </tr>
+        </thead>
+        <tbody id="tType"></tbody>
+      </table>
+    </div>
+    <h3 style="margin:0">Hidden target</h3>
+    <p class="small" style="margin:2px 0 0">One route per trial was picked at random as the target. The player never saw which one it was.</p>
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Trials</th>
+            <th class="n">Count</th>
+            <th class="n">Chose target</th>
+          </tr>
+        </thead>
+        <tbody id="tTarget"></tbody>
+      </table>
+    </div>
+    <h3 style="margin:0">Trial data</h3>
+    <p class="small">One row per trial. Routes are a start square (row, column, counted from the top-left, starting at 0) plus moves (U, D, L, R). The actions column lists every press in order with its time (P = picked a start, B = back), in ms from the moment the board clears.</p>
+    <div class="row">
+      <button class="pri" id="cpCsv">Copy CSV</button>
+      <button class="ghost" id="cpJson">Copy JSON</button>
+      <button class="ghost" id="again">New session</button>
+      <span class="small" id="cpMsg" style="align-self:center"></span>
+    </div>
+    <textarea id="out" readonly></textarea>
+    <p id="end-save-status" class="small" role="status"></p>
+  </section>
+</div>
+
+<div class="modal" id="privacyModal" role="dialog" aria-modal="true" aria-labelledby="privacyTitle">
+  <div class="sheet">
+    <h2 id="privacyTitle"></h2>
+    <div class="body" id="privacyBody"></div>
+    <button class="pri" type="button" id="privacyClose">Close</button>
+  </div>
+</div>
+
+<script type="module" src="./main.js"></script>
+</body>
+</html>

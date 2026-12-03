@@ -44,9 +44,11 @@ from notebook.helper import (
     path_ego_complexity_nats,
     path_turns,
     fit_policy,
+    is_path_choice_session,
     is_path_maze_session,
     load_session,
     load_sessions,
+    session_score,
     model_recovery,
     plot_model_recovery,
     score_nll,
@@ -234,6 +236,32 @@ def test_load_sessions_missing_dir_raises(tmp_path: Path) -> None:
         load_sessions(tmp_path / "nope")
 
 
+def test_path_choice_session_score_helpers() -> None:
+    choice = _session(
+        trials=[
+            {
+                "a_complexity": 2,
+                "points": 10,
+                "total_points": 10,
+                "chose_simpler": True,
+            },
+            {
+                "a_complexity": 3,
+                "points": 5,
+                "total_points": 15,
+                "chose_simpler": False,
+            },
+        ]
+    )
+    choice["taskVersion"] = "path-choice-v1"
+    choice["score"] = 15
+    assert is_path_choice_session(choice)
+    assert not is_path_maze_session(choice)
+    assert session_score(choice) == 15.0
+    choice.pop("score")
+    assert session_score(choice) == 15.0
+
+
 def test_dirs_from_path_encodes_yellow_canonical() -> None:
     yellow = [
         [0, 5],
@@ -297,21 +325,24 @@ def test_path_turns_matches_designed_colors() -> None:
     assert dirs_turns("UUUUURRRRR") == 1
     assert dirs_turns("RRUUURRRUU") == 3
     assert dirs_turns("RUURURRURU") == 7
-    assert path_turns(
-        [
-            [0, 5],
-            [1, 5],
-            [2, 5],
-            [2, 4],
-            [2, 3],
-            [2, 2],
-            [3, 2],
-            [4, 2],
-            [5, 2],
-            [5, 1],
-            [5, 0],
-        ]
-    ) == 3
+    assert (
+        path_turns(
+            [
+                [0, 5],
+                [1, 5],
+                [2, 5],
+                [2, 4],
+                [2, 3],
+                [2, 2],
+                [3, 2],
+                [4, 2],
+                [5, 2],
+                [5, 1],
+                [5, 0],
+            ]
+        )
+        == 3
+    )
     assert dirs_turns("") == 0
 
 

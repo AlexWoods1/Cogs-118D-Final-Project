@@ -43,10 +43,20 @@ async function ensureSchema(sql) {
           phase TEXT NOT NULL,
           completed BOOLEAN NOT NULL DEFAULT FALSE,
           trial_count INTEGER NOT NULL DEFAULT 0,
+          score DOUBLE PRECISION NOT NULL DEFAULT 0,
+          task_version TEXT NOT NULL DEFAULT 'path-choice-v1',
           payload JSONB NOT NULL,
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
           updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         )
+      `;
+      await sql`
+        ALTER TABLE pilot_sessions
+          ADD COLUMN IF NOT EXISTS score DOUBLE PRECISION NOT NULL DEFAULT 0
+      `;
+      await sql`
+        ALTER TABLE pilot_sessions
+          ADD COLUMN IF NOT EXISTS task_version TEXT NOT NULL DEFAULT 'path-choice-v1'
       `;
       await sql`
         CREATE UNIQUE INDEX IF NOT EXISTS pilot_sessions_participant_unique
@@ -169,15 +179,23 @@ function buildStoredPayload(body, fields) {
     body.analysis && typeof body.analysis === 'object' && !Array.isArray(body.analysis)
       ? body.analysis
       : null;
+  const config =
+    body.config && typeof body.config === 'object' && !Array.isArray(body.config)
+      ? body.config
+      : null;
   return {
     clientSessionId: fields.clientSessionId,
     seed: fields.seed,
     participantIndex: fields.participantIndex,
     phase: fields.phase,
     completed: fields.completed,
+    score: fields.score,
+    taskVersion: fields.taskVersion,
+    config,
     trials: fields.trials,
     moves: fields.moves,
     analysis,
+    privacyAcknowledged: fields.privacyAcknowledged,
   };
 }
 
@@ -201,6 +219,11 @@ function validatePostBody(body) {
   const completed = Boolean(body.completed);
   const trials = Array.isArray(body.trials) ? body.trials : null;
   const moves = Array.isArray(body.moves) ? body.moves : [];
+  const scoreRaw = Number(body.score ?? 0);
+  const score = Number.isFinite(scoreRaw) ? scoreRaw : 0;
+  const taskVersion = String(body.taskVersion ?? body.task_version ?? 'path-choice-v1').trim()
+    || 'path-choice-v1';
+  const privacyAcknowledged = Boolean(body.privacyAcknowledged);
 
   if (!clientSessionId || !seed || !participantIndex || !phase) {
     return {
@@ -209,9 +232,10 @@ function validatePostBody(body) {
   }
   if (
     clientSessionId.length > MAX_STRING_LENGTH ||
-    seed.length > MAX_STRING_LENGTH
+    seed.length > MAX_STRING_LENGTH ||
+    taskVersion.length > MAX_STRING_LENGTH
   ) {
-    return { error: 'seed or clientSessionId is too long' };
+    return { error: 'seed, clientSessionId, or taskVersion is too long' };
   }
   if (!PARTICIPANT_INDEX_RE.test(participantIndex)) {
     return { error: 'participantIndex must be exactly 9 digits' };
@@ -232,6 +256,9 @@ function validatePostBody(body) {
     participantIndex,
     phase,
     completed,
+    score,
+    taskVersion,
+    privacyAcknowledged,
     trials,
     moves,
   };
@@ -285,6 +312,8 @@ export default async function handler(req, res) {
           phase,
           completed,
           trial_count,
+          score,
+          task_version,
           payload
         )
         VALUES (
@@ -294,6 +323,8 @@ export default async function handler(req, res) {
           ${validated.phase},
           ${validated.completed},
           ${validated.trials.length},
+          ${validated.score},
+          ${validated.taskVersion},
           ${payload}
         )
         ON CONFLICT (participant_index) DO UPDATE SET
@@ -302,9 +333,11 @@ export default async function handler(req, res) {
           phase = EXCLUDED.phase,
           completed = EXCLUDED.completed,
           trial_count = EXCLUDED.trial_count,
+          score = EXCLUDED.score,
+          task_version = EXCLUDED.task_version,
           payload = EXCLUDED.payload,
           updated_at = NOW()
-        RETURNING id, client_session_id, completed, trial_count, updated_at
+        RETURNING id, client_session_id, completed, trial_count, score, task_version, updated_at
       `;
 
       sendJson(res, 200, rows[0]);
@@ -342,6 +375,8 @@ export default async function handler(req, res) {
               phase,
               completed,
               trial_count,
+              score,
+              task_version,
               created_at,
               updated_at
             FROM pilot_sessions
@@ -358,6 +393,8 @@ export default async function handler(req, res) {
               phase,
               completed,
               trial_count,
+              score,
+              task_version,
               created_at,
               updated_at
             FROM pilot_sessions

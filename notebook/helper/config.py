@@ -34,6 +34,10 @@ SESSION_META_KEYS = (
     "phase",
     "completed",
     "clientSessionId",
+    "score",
+    "taskVersion",
+    "task_version",
+    "privacyAcknowledged",
 )
 
 # Backward-compatible private aliases used by tests.

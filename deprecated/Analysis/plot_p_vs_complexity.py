@@ -122,7 +122,9 @@ def main() -> None:
         cohort_y.append(float(np.mean(part_means)))
         cohort_err.append(_sem(part_means))
         jitter = (
-            np.linspace(-0.12, 0.12, num=len(part_means)) if len(part_means) > 1 else [0.0]
+            np.linspace(-0.12, 0.12, num=len(part_means))
+            if len(part_means) > 1
+            else [0.0]
         )
         ax.scatter(
             np.full(len(part_means), i) + jitter,
@@ -149,7 +151,9 @@ def main() -> None:
         label="Cohort mean ± SEM",
         zorder=3,
     )
-    for i, (y, n, acts) in enumerate(zip(cohort_y, trial_ns, mean_actions, strict=True)):
+    for i, (y, n, acts) in enumerate(
+        zip(cohort_y, trial_ns, mean_actions, strict=True)
+    ):
         ax.annotate(
             f"p={y:.0%}, n={n}\nmean actions={acts:.0f}",
             (i, y),
@@ -160,7 +164,9 @@ def main() -> None:
             color="#333333",
         )
 
-    ax.axhline(1 / 3, color="#999999", linestyle="--", linewidth=1.0, label="Chance (1/3)")
+    ax.axhline(
+        1 / 3, color="#999999", linestyle="--", linewidth=1.0, label="Chance (1/3)"
+    )
     ax.set_xticks(xs)
     ax.set_xticklabels([COND_LABEL[c] for c in present], fontsize=9)
     ax.set_ylim(-0.05, 1.18)

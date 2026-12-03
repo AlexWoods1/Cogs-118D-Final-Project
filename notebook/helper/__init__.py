@@ -59,6 +59,7 @@ from .loading import (
     ego_from_path,
     ego_from_trial,
     ego_turns,
+    is_path_choice_session,
     is_path_maze_session,
     load_session,
     load_sessions,
@@ -66,6 +67,7 @@ from .loading import (
     path_ego_complexity_nats,
     path_ego_turns,
     path_turns,
+    session_score,
     to_df,
 )
 from .payload import Move, Payload
@@ -130,10 +132,12 @@ __all__ = [
     "ego_turns",
     "empirical_reward_table",
     "fit_policy",
+    "is_path_choice_session",
     "is_path_maze_session",
     "load_session",
     "load_sessions",
     "model_recovery",
+    "session_score",
     "path_complexity_nats",
     "path_ego_complexity_nats",
     "path_ego_turns",

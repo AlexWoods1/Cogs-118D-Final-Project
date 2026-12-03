@@ -107,9 +107,7 @@ def _actions_from_cells(
         dx = int(nxt[0]) - int(prev[0])
         dy = int(nxt[1]) - int(prev[1])
         if (dx, dy) not in _DELTA_TO_DIR:
-            raise ValueError(
-                f"non-orthogonal step {tuple(prev)} -> {tuple(nxt)}"
-            )
+            raise ValueError(f"non-orthogonal step {tuple(prev)} -> {tuple(nxt)}")
         actions.append((dx, dy))
     return actions
 
@@ -142,9 +140,7 @@ def _turns_from_actions(actions: Sequence[tuple[int, int]]) -> int:
     """Count direction changes along an action sequence."""
     if len(actions) < 2:
         return 0
-    return sum(
-        1 for prev, nxt in zip(actions, actions[1:]) if prev != nxt
-    )
+    return sum(1 for prev, nxt in zip(actions, actions[1:]) if prev != nxt)
 
 
 def ego_from_dirs(dirs: str | None) -> str:
@@ -280,10 +276,13 @@ def load_session(path: str | Path) -> dict[str, Any]:
 
 
 def is_path_maze_session(session: Mapping[str, Any]) -> bool:
-    """Return True when the session uses the current 6x6 path-memory maze.
+    """Return True when the session uses the green/red 6x6 path-memory maze.
 
-    Rejects older beacon-task logs (larger grid, start not ``[0, 5]``).
+    Rejects older beacon-task logs (larger grid, start not ``[0, 5]``) and
+    path-choice-v1 logs (``a_complexity`` / ``points`` trial rows).
     """
+    if is_path_choice_session(session):
+        return False
     trials = session.get("trials")
     if not isinstance(trials, Sequence) or isinstance(trials, (str, bytes)):
         return False
@@ -297,7 +296,7 @@ def is_path_maze_session(session: Mapping[str, Any]) -> bool:
             continue
         try:
             cells = [(int(cell[0]), int(cell[1])) for cell in path]
-        except (TypeError, ValueError, IndexError):
+        except TypeError, ValueError, IndexError:
             return False
         if cells[0] != (0, 5):
             return False
@@ -307,23 +306,60 @@ def is_path_maze_session(session: Mapping[str, Any]) -> bool:
     return False
 
 
+def is_path_choice_session(session: Mapping[str, Any]) -> bool:
+    """Return True for the path-choice task (score / conflict / two routes)."""
+    version = session.get("taskVersion") or session.get("task_version")
+    if version == "path-choice-v1":
+        return True
+    trials = session.get("trials")
+    if not isinstance(trials, Sequence) or isinstance(trials, (str, bytes)):
+        return False
+    for trial in trials:
+        if isinstance(trial, Mapping) and "a_complexity" in trial and "points" in trial:
+            return True
+    return False
+
+
+def session_score(session: Mapping[str, Any]) -> float:
+    """Return path-choice session score (top-level or last ``total_points``)."""
+    raw = session.get("score")
+    if raw is not None and raw != "":
+        try:
+            return float(raw)
+        except TypeError, ValueError:
+            pass
+    trials = session.get("trials")
+    if isinstance(trials, Sequence) and not isinstance(trials, (str, bytes)):
+        for trial in reversed(list(trials)):
+            if isinstance(trial, Mapping) and trial.get("total_points") is not None:
+                try:
+                    return float(trial["total_points"])
+                except TypeError, ValueError:
+                    break
+    return 0.0
+
+
 def load_sessions(
     data_dir: str | Path | None = None,
     *,
     pattern: str = "maze-pilot-log-*.json",
     path_maze_only: bool = True,
+    path_choice_only: bool = False,
 ) -> list[dict[str, Any]]:
     """Load every matching session log under ``data_dir``.
 
     ``data_dir`` defaults to ``DATA_DIR``. Files are sorted by path so the
     order is stable across runs. By default, beacon-task / non-6x6 logs are
-    skipped (``path_maze_only=True``).
+    skipped (``path_maze_only=True``). Pass ``path_choice_only=True`` (and
+    usually ``pattern="path-choice-log-*.json"``) for the path-choice task.
     """
     root = _config.DATA_DIR if data_dir is None else Path(data_dir)
     if not root.is_dir():
         raise FileNotFoundError(f"data directory not found: {root}")
     sessions = [load_session(path) for path in sorted(root.glob(pattern))]
-    if path_maze_only:
+    if path_choice_only:
+        sessions = [session for session in sessions if is_path_choice_session(session)]
+    elif path_maze_only:
         sessions = [session for session in sessions if is_path_maze_session(session)]
     return sessions
 

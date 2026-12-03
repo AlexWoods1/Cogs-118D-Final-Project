@@ -196,9 +196,7 @@ def main() -> None:
     for color in ORDER:
         if color in color_stats:
             s = color_stats[color]
-            print(
-                f"{color}\tp={s['p']:.3f}\tC={s['C']:.6f}\tn={s['n']}"
-            )
+            print(f"{color}\tp={s['p']:.3f}\tC={s['C']:.6f}\tn={s['n']}")
 
 
 if __name__ == "__main__":
