@@ -7,10 +7,10 @@ const MAX_BODY_BYTES = 2 * 1024 * 1024;
 const MAX_ARRAY_LENGTH = 20000;
 /** Max length for seed / clientSessionId strings. */
 const MAX_STRING_LENGTH = 128;
-/** Participant TSN: non-negative integer string (any length up to MAX_STRING_LENGTH). */
-const PARTICIPANT_INDEX_RE = /^\d+$/;
-/** Allowed study phases. */
-const ALLOWED_PHASES = new Set(['pilot', 'test']);
+/** Participant TSN: exactly nine digits. */
+const PARTICIPANT_INDEX_RE = /^\d{9}$/;
+/** Allowed study phase. Older pilot/test logs are retired. */
+const ALLOWED_PHASES = new Set(['session']);
 
 /** @type {Promise<void> | null} */
 let schemaReady = null;
@@ -43,10 +43,20 @@ async function ensureSchema(sql) {
           phase TEXT NOT NULL,
           completed BOOLEAN NOT NULL DEFAULT FALSE,
           trial_count INTEGER NOT NULL DEFAULT 0,
+          score DOUBLE PRECISION NOT NULL DEFAULT 0,
+          task_version TEXT NOT NULL DEFAULT 'path-choice-v1',
           payload JSONB NOT NULL,
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
           updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         )
+      `;
+      await sql`
+        ALTER TABLE pilot_sessions
+          ADD COLUMN IF NOT EXISTS score DOUBLE PRECISION NOT NULL DEFAULT 0
+      `;
+      await sql`
+        ALTER TABLE pilot_sessions
+          ADD COLUMN IF NOT EXISTS task_version TEXT NOT NULL DEFAULT 'path-choice-v1'
       `;
       await sql`
         CREATE UNIQUE INDEX IF NOT EXISTS pilot_sessions_participant_unique
@@ -169,15 +179,22 @@ function buildStoredPayload(body, fields) {
     body.analysis && typeof body.analysis === 'object' && !Array.isArray(body.analysis)
       ? body.analysis
       : null;
+  const config =
+    body.config && typeof body.config === 'object' && !Array.isArray(body.config)
+      ? body.config
+      : null;
   return {
     clientSessionId: fields.clientSessionId,
     seed: fields.seed,
     participantIndex: fields.participantIndex,
     phase: fields.phase,
     completed: fields.completed,
+    score: fields.score,
+    taskVersion: fields.taskVersion,
+    config,
     trials: fields.trials,
-    moves: fields.moves,
     analysis,
+    privacyAcknowledged: fields.privacyAcknowledged,
   };
 }
 
@@ -200,7 +217,11 @@ function validatePostBody(body) {
   const phase = String(body.phase ?? '').trim();
   const completed = Boolean(body.completed);
   const trials = Array.isArray(body.trials) ? body.trials : null;
-  const moves = Array.isArray(body.moves) ? body.moves : [];
+  const scoreRaw = Number(body.score ?? 0);
+  const score = Number.isFinite(scoreRaw) ? scoreRaw : 0;
+  const taskVersion = String(body.taskVersion ?? body.task_version ?? 'path-choice-v1').trim()
+    || 'path-choice-v1';
+  const privacyAcknowledged = Boolean(body.privacyAcknowledged);
 
   if (!clientSessionId || !seed || !participantIndex || !phase) {
     return {
@@ -209,24 +230,22 @@ function validatePostBody(body) {
   }
   if (
     clientSessionId.length > MAX_STRING_LENGTH ||
-    seed.length > MAX_STRING_LENGTH
+    seed.length > MAX_STRING_LENGTH ||
+    taskVersion.length > MAX_STRING_LENGTH
   ) {
-    return { error: 'seed or clientSessionId is too long' };
+    return { error: 'seed, clientSessionId, or taskVersion is too long' };
   }
-  if (
-    !PARTICIPANT_INDEX_RE.test(participantIndex) ||
-    participantIndex.length > MAX_STRING_LENGTH
-  ) {
-    return { error: 'participantIndex must be a non-negative integer' };
+  if (!PARTICIPANT_INDEX_RE.test(participantIndex)) {
+    return { error: 'participantIndex must be exactly 9 digits' };
   }
   if (!ALLOWED_PHASES.has(phase)) {
-    return { error: 'phase must be pilot or test' };
+    return { error: 'phase must be session' };
   }
   if (!trials) {
     return { error: 'trials must be an array' };
   }
-  if (trials.length > MAX_ARRAY_LENGTH || moves.length > MAX_ARRAY_LENGTH) {
-    return { error: 'trials or moves exceeds maximum length' };
+  if (trials.length > MAX_ARRAY_LENGTH) {
+    return { error: 'trials exceeds maximum length' };
   }
 
   return {
@@ -235,8 +254,10 @@ function validatePostBody(body) {
     participantIndex,
     phase,
     completed,
+    score,
+    taskVersion,
+    privacyAcknowledged,
     trials,
-    moves,
   };
 }
 
@@ -288,6 +309,8 @@ export default async function handler(req, res) {
           phase,
           completed,
           trial_count,
+          score,
+          task_version,
           payload
         )
         VALUES (
@@ -297,6 +320,8 @@ export default async function handler(req, res) {
           ${validated.phase},
           ${validated.completed},
           ${validated.trials.length},
+          ${validated.score},
+          ${validated.taskVersion},
           ${payload}
         )
         ON CONFLICT (participant_index) DO UPDATE SET
@@ -305,9 +330,11 @@ export default async function handler(req, res) {
           phase = EXCLUDED.phase,
           completed = EXCLUDED.completed,
           trial_count = EXCLUDED.trial_count,
+          score = EXCLUDED.score,
+          task_version = EXCLUDED.task_version,
           payload = EXCLUDED.payload,
           updated_at = NOW()
-        RETURNING id, client_session_id, completed, trial_count, updated_at
+        RETURNING id, client_session_id, completed, trial_count, score, task_version, updated_at
       `;
 
       sendJson(res, 200, rows[0]);
@@ -324,13 +351,9 @@ export default async function handler(req, res) {
 
       const query = req.query ?? {};
       const participant = String(query.participant ?? '').trim();
-      if (
-        participant &&
-        (!PARTICIPANT_INDEX_RE.test(participant) ||
-          participant.length > MAX_STRING_LENGTH)
-      ) {
+      if (participant && !PARTICIPANT_INDEX_RE.test(participant)) {
         sendJson(res, 400, {
-          error: 'participant must be a non-negative integer',
+          error: 'participant must be exactly 9 digits',
         });
         return;
       }
@@ -349,6 +372,8 @@ export default async function handler(req, res) {
               phase,
               completed,
               trial_count,
+              score,
+              task_version,
               created_at,
               updated_at
             FROM pilot_sessions
@@ -365,6 +390,8 @@ export default async function handler(req, res) {
               phase,
               completed,
               trial_count,
+              score,
+              task_version,
               created_at,
               updated_at
             FROM pilot_sessions

@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Path Choice Task</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<div class="wrap">
+  <h1>Path choice task</h1>
+  <p class="sub">Two routes flash on a 6×6 board. Pick one, then walk it from memory. Exact routes earn points.</p>
+
+  <section id="intro" class="card">
+    <p style="margin-top:0"><b>Each trial:</b> two routes light up on the board for about one and a half seconds. A <b>★ star</b> marks where each route starts and a <b>■ square</b> marks where it ends. The board clears for a moment, then the two start stars stay visible for you to choose.</p>
+    <p><b>Your move:</b> tap the ★ start of the route you want, then walk that route to its ■ end with the arrow keys, WASD, the on-screen pad, or by tapping the next square. Misclicked? Press Back (or Backspace) to undo a step. Going back from the start lets you pick the other route.</p>
+    <p><b>Points:</b> you earn <b id="ptsTxt">10</b> points for every route you walk exactly, start to end. Leave the route, give up, or run out of time and the trial earns nothing.</p>
+    <div class="grid2">
+      <label>Participant TSN
+        <input id="pid" inputmode="numeric" pattern="\d{9}" minlength="9" maxlength="9" placeholder="9-digit TSN" autocomplete="off" required>
+      </label>
+    </div>
+    <div class="privacy-box" id="privacyBox">
+      <p id="privacyNotice"></p>
+      <p class="small"><a href="#privacy" id="privacyLink">Read the full privacy policy</a></p>
+      <label class="consent">
+        <input type="checkbox" id="privacyAck">
+        <span>I have read the data privacy notice and agree to participate with my task data recorded as described.</span>
+      </label>
+    </div>
+    <p id="startup-error" role="alert"></p>
+    <button class="pri" id="startBtn" disabled>Start</button>
+  </section>
+
+  <section id="game" class="hide">
+    <div class="cab">
+      <div class="hud">
+        <span class="chips">
+          <span class="chip" id="chip">Trial</span>
+          <span class="chip pts" id="pts">0 pts</span>
+        </span>
+        <span class="msg" id="msg"></span>
+      </div>
+      <div class="bar"><i id="bar"></i></div>
+      <div class="bwrap">
+        <div class="board" id="board" role="grid" aria-label="6 by 6 board"></div>
+        <div class="ov" id="ov">
+          <div>
+            <div class="big" id="ovBig"></div>
+            <h2 id="ovT"></h2>
+            <p id="ovP"></p>
+            <button class="pri" id="ovB">Continue</button>
+          </div>
+        </div>
+      </div>
+      <div class="pad">
+        <button class="f" id="doneBtn" aria-label="Give up on this trial">Give up</button>
+        <button class="u" data-d="U" aria-label="Up">↑</button>
+        <button class="b" id="backBtn" aria-label="Back one move">Back</button>
+        <button class="l" data-d="L" aria-label="Left">←</button>
+        <button class="d" data-d="D" aria-label="Down">↓</button>
+        <button class="r" data-d="R" aria-label="Right">→</button>
+      </div>
+      <p class="hint">Tap a ★ start to choose · arrows or WASD to move · Backspace or Z to go back · Enter or Space to continue</p>
+      <p id="save-status" role="status" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <section id="end" class="card hide">
+    <h2 style="margin:0 0 4px;font-size:28px">Session complete</h2>
+    <p class="small" id="endSub"></p>
+    <h3 style="margin:18px 0 0">Simpler vs shorter</h3>
+    <p class="small" style="margin:2px 0 0">Complexity is the number of turns in a route. Each rate leaves out trials where the two routes tie on that measure or no route was picked; "of n" is the number of trials counted.</p>
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Trials</th>
+            <th class="n">Count</th>
+            <th class="n">Chose simpler</th>
+            <th class="n">Chose shorter</th>
+          </tr>
+        </thead>
+        <tbody id="tType"></tbody>
+      </table>
+    </div>
+    <p id="end-save-status" class="small" role="status"></p>
+  </section>
+</div>
+
+<div class="modal" id="privacyModal" role="dialog" aria-modal="true" aria-labelledby="privacyTitle">
+  <div class="sheet">
+    <h2 id="privacyTitle"></h2>
+    <div class="body" id="privacyBody"></div>
+    <button class="pri" type="button" id="privacyClose">Close</button>
+  </div>
+</div>
+
+<script type="module" src="./main.js"></script>
+</body>
+</html>

@@ -166,6 +166,10 @@ Data/*.csv
 
 # Generated Vercel static export (rebuild with npm run build)
 public/index.html
+public/main.js
+public/main.js.map
+public/styles.css
+build/path-choice/
 env/
 venv/
 ENV/

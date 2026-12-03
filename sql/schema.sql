@@ -6,6 +6,8 @@ CREATE TABLE IF NOT EXISTS pilot_sessions (
   phase TEXT NOT NULL,
   completed BOOLEAN NOT NULL DEFAULT FALSE,
   trial_count INTEGER NOT NULL DEFAULT 0,
+  score DOUBLE PRECISION NOT NULL DEFAULT 0,
+  task_version TEXT NOT NULL DEFAULT 'path-choice-v1',
   payload JSONB NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -25,3 +27,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS pilot_sessions_participant_unique
 
 CREATE INDEX IF NOT EXISTS pilot_sessions_updated_idx
   ON pilot_sessions (updated_at DESC);
+
+-- Additive columns for path-choice score (safe on existing Neon DBs).
+ALTER TABLE pilot_sessions
+  ADD COLUMN IF NOT EXISTS score DOUBLE PRECISION NOT NULL DEFAULT 0;
+
+ALTER TABLE pilot_sessions
+  ADD COLUMN IF NOT EXISTS task_version TEXT NOT NULL DEFAULT 'path-choice-v1';
