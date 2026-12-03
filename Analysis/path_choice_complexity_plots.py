@@ -57,7 +57,7 @@ def newest_path_choice_log(data_dir: Path) -> Path:
     for path in data_dir.glob("path-choice-log-*.json"):
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
+        except OSError, json.JSONDecodeError:
             continue
         if not is_path_choice_session(payload):
             continue
@@ -70,9 +70,7 @@ def newest_path_choice_log(data_dir: Path) -> Path:
         mtime = path.stat().st_mtime
         candidates.append((updated, mtime, path))
     if not candidates:
-        raise SystemExit(
-            f"No completed path-choice logs with choices under {data_dir}"
-        )
+        raise SystemExit(f"No completed path-choice logs with choices under {data_dir}")
     candidates.sort(key=lambda item: (item[0], item[1]), reverse=True)
     return candidates[0][2]
 
@@ -233,8 +231,10 @@ def _scatter(
         label="Equal (y = x)",
     )
 
-    types = [str(t) for t in trial_types] if trial_types is not None else ["trial"] * len(
-        x_vals
+    types = (
+        [str(t) for t in trial_types]
+        if trial_types is not None
+        else ["trial"] * len(x_vals)
     )
     spread = 0.28 if discrete else max((hi - lo) * 0.022, 0.015)
     plot_x, plot_y = _spread_overlaps(x_vals, y_vals, scale=spread)
@@ -338,9 +338,7 @@ def write_csv(rows: Sequence[Mapping[str, object]], path: Path) -> None:
 
 
 def _display_type(name: str) -> str:
-    color, _marker, label = _TYPE_STYLE.get(
-        name, ("#555555", "D", name.capitalize())
-    )
+    color, _marker, label = _TYPE_STYLE.get(name, ("#555555", "D", name.capitalize()))
     _ = color
     return label
 
@@ -385,12 +383,8 @@ def plot_difference_scores(
 
     types = [str(r["trial_type"]) for r in rows]
     order = _group_order(types)
-    delta_i = [
-        float(r[chosen_key]) - float(r[unchosen_key]) for r in rows
-    ]
-    delta_l = [
-        float(r["chosen_len"]) - float(r["unchosen_len"]) for r in rows
-    ]
+    delta_i = [float(r[chosen_key]) - float(r[unchosen_key]) for r in rows]
+    delta_l = [float(r["chosen_len"]) - float(r["unchosen_len"]) for r in rows]
 
     fig, axes = plt.subplots(1, 2, figsize=(9.2, 4.8), dpi=160)
     fig.patch.set_facecolor("#f7f5f1")
@@ -518,9 +512,7 @@ def plot_tradeoff_plane(
 
     types = [str(r["trial_type"]) for r in rows]
     delta_i = [float(r[chosen_key]) - float(r[unchosen_key]) for r in rows]
-    delta_l = [
-        float(r["chosen_len"]) - float(r["unchosen_len"]) for r in rows
-    ]
+    delta_l = [float(r["chosen_len"]) - float(r["unchosen_len"]) for r in rows]
 
     fig, ax = plt.subplots(figsize=(7.4, 6.6), dpi=160)
     fig.patch.set_facecolor("#f7f5f1")
@@ -683,12 +675,8 @@ def plot_choice_rates(
         enc_note = "complexity = allocentric I(S;A)"
 
     n = len(rows)
-    n_simple = sum(
-        1 for r in rows if float(r[chosen_key]) < float(r[unchosen_key])
-    )
-    n_short = sum(
-        1 for r in rows if float(r["chosen_len"]) < float(r["unchosen_len"])
-    )
+    n_simple = sum(1 for r in rows if float(r[chosen_key]) < float(r[unchosen_key]))
+    n_short = sum(1 for r in rows if float(r["chosen_len"]) < float(r["unchosen_len"]))
     n_simple_tie = sum(
         1 for r in rows if float(r[chosen_key]) == float(r[unchosen_key])
     )
@@ -700,9 +688,7 @@ def plot_choice_rates(
     counts = [n_simple, n_short]
     # Denominator excludes exact ties so chance is well-defined.
     denoms = [n - n_simple_tie, n - n_short_tie]
-    heights = [
-        100.0 * c / d if d else 0.0 for c, d in zip(counts, denoms)
-    ]
+    heights = [100.0 * c / d if d else 0.0 for c, d in zip(counts, denoms)]
     cis = [_binomial_ci(c, d) for c, d in zip(counts, denoms)]
     yerr = np.array(
         [
@@ -741,9 +727,7 @@ def plot_choice_rates(
             "capthick": 1.3,
         },
     )
-    for i, (bar, height, count, denom) in enumerate(
-        zip(bars, heights, counts, denoms)
-    ):
+    for i, (bar, height, count, denom) in enumerate(zip(bars, heights, counts, denoms)):
         ax.text(
             bar.get_x() + bar.get_width() / 2.0,
             height + yerr[1][i] + 2.0,
@@ -758,7 +742,9 @@ def plot_choice_rates(
     ax.set_xticklabels(labels, fontsize=11)
     ax.set_ylabel("Percent of decisive trials", fontsize=11)
     ax.set_ylim(0, 100)
-    ax.set_title(f"Did they prefer simpler or shorter? · TSN {tsn}", fontsize=13, pad=12)
+    ax.set_title(
+        f"Did they prefer simpler or shorter? · TSN {tsn}", fontsize=13, pad=12
+    )
     ax.grid(True, axis="y", color="#eeeeee", linewidth=0.8)
     ax.set_axisbelow(True)
     for spine in ("top", "right"):
@@ -799,9 +785,7 @@ def plot_offered_pairs(
         enc_note = "allocentric"
         chosen_i = [float(r["chosen_allo_nats"]) for r in rows]
 
-    delta_l = [
-        float(r["chosen_len"]) - float(r["unchosen_len"]) for r in rows
-    ]
+    delta_l = [float(r["chosen_len"]) - float(r["unchosen_len"]) for r in rows]
     n = len(rows)
     mean_x = sum(chosen_i) / n
     mean_y = sum(delta_l) / n
@@ -1047,12 +1031,8 @@ def plot_pick_rt(
         raise SystemExit("no pick_rt values to plot")
 
     types = [str(r["trial_type"]) for r in usable]
-    abs_di = [
-        abs(float(r[chosen_key]) - float(r[unchosen_key])) for r in usable
-    ]
-    abs_dl = [
-        abs(float(r["chosen_len"]) - float(r["unchosen_len"])) for r in usable
-    ]
+    abs_di = [abs(float(r[chosen_key]) - float(r[unchosen_key])) for r in usable]
+    abs_dl = [abs(float(r["chosen_len"]) - float(r["unchosen_len"])) for r in usable]
     rts = [float(r["pick_rt"]) for r in usable]
 
     fig, axes = plt.subplots(1, 2, figsize=(9.4, 4.6), dpi=160)
@@ -1288,9 +1268,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 float(r["chosen_allo_nats"]) - float(r["unchosen_allo_nats"])
                 for r in group
             ]
-        d_l = [
-            float(r["chosen_len"]) - float(r["unchosen_len"]) for r in group
-        ]
+        d_l = [float(r["chosen_len"]) - float(r["unchosen_len"]) for r in group]
         mi, ei, _ = _mean_ci(d_i)
         ml, el, _ = _mean_ci(d_l)
         if args.encoding == "ego":
@@ -1306,9 +1284,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 if float(r["chosen_allo_nats"]) < float(r["unchosen_allo_nats"])
             )
         n_short = sum(
-            1
-            for r in group
-            if float(r["chosen_len"]) < float(r["unchosen_len"])
+            1 for r in group if float(r["chosen_len"]) < float(r["unchosen_len"])
         )
         n = len(group)
         print(

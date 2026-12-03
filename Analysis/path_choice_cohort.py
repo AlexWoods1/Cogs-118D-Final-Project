@@ -30,7 +30,7 @@ def discover_logs(data_dir: Path) -> list[Path]:
     for path in paths:
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
+        except OSError, json.JSONDecodeError:
             continue
         if payload.get("completed") is True or is_path_choice_session(payload):
             completed.append(path)
@@ -40,7 +40,7 @@ def discover_logs(data_dir: Path) -> list[Path]:
 def _as_float(value: object, default: float = 0.0) -> float:
     try:
         return float(value)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return default
 
 
