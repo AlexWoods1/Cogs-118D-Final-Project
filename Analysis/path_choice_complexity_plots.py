@@ -50,9 +50,11 @@ import helper  # noqa: E402
 from maze_pilot.path_choice import expand_trials, is_path_choice_session  # noqa: E402
 
 
-def newest_path_choice_log(data_dir: Path) -> Path:
-    """Return the newest completed path-choice export with A/B choices."""
-    candidates: list[tuple[str, float, Path]] = []
+def _path_choice_log_candidates(
+    data_dir: Path,
+) -> list[tuple[str, float, Path, list[dict[str, object]]]]:
+    """Completed path-choice exports with at least two choosable A/B trials."""
+    candidates: list[tuple[str, float, Path, list[dict[str, object]]]] = []
     for path in data_dir.glob("path-choice-log-*.json"):
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))
@@ -62,16 +64,53 @@ def newest_path_choice_log(data_dir: Path) -> Path:
             continue
         if payload.get("completed") is not True:
             continue
+        # Keep the current flash-and-walk task; skip retired green/red maze logs.
+        version = str(payload.get("task_version") or payload.get("taskVersion") or "")
+        if version and version != "path-choice-v1":
+            continue
         rows = trial_complexity_rows(payload)
         if len(rows) < 2:
             continue
         updated = str(payload.get("updated_at") or "")
         mtime = path.stat().st_mtime
-        candidates.append((updated, mtime, path))
+        candidates.append((updated, mtime, path, rows))
+    return candidates
+
+
+def newest_path_choice_log(data_dir: Path) -> Path:
+    """Return the newest completed path-choice export with A/B choices."""
+    candidates = _path_choice_log_candidates(data_dir)
     if not candidates:
         raise SystemExit(f"No completed path-choice logs with choices under {data_dir}")
     candidates.sort(key=lambda item: (item[0], item[1]), reverse=True)
     return candidates[0][2]
+
+
+def cohort_path_choice_rows(
+    data_dir: Path,
+    *,
+    min_trials: int = 30,
+) -> tuple[list[dict[str, object]], list[str]]:
+    """Pool choosable trials across completed path-choice-v1 pilots."""
+    by_participant: dict[str, list[dict[str, object]]] = {}
+    for _updated, _mtime, path, rows in _path_choice_log_candidates(data_dir):
+        if len(rows) < min_trials:
+            continue
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        participant = str(
+            payload.get("participant_index") or payload.get("participantIndex") or path.stem
+        )
+        # Prefer the newest export when the same TSN appears more than once.
+        by_participant[participant] = rows
+    if not by_participant:
+        raise SystemExit(
+            f"No completed path-choice-v1 logs with ≥{min_trials} choice trials under {data_dir}"
+        )
+    participants = sorted(by_participant)
+    pooled: list[dict[str, object]] = []
+    for participant in participants:
+        pooled.extend(by_participant[participant])
+    return pooled, participants
 
 
 def _dirs_for_choice(trial: Mapping[str, object], which: str) -> str:
@@ -484,7 +523,7 @@ def plot_difference_scores(
         fontsize=9,
     )
     fig.suptitle(
-        f"Chosen − unchosen differences · TSN {tsn}",
+        f"Chosen − unchosen differences · {tsn}",
         fontsize=13,
         y=1.08,
     )
@@ -572,7 +611,7 @@ def plot_tradeoff_plane(
     ax.set_xlabel(xlabel, fontsize=11)
     ax.set_ylabel(r"$\Delta$ length (moves)", fontsize=11)
     ax.set_title(
-        rf"Complexity–length tradeoff · TSN {tsn}",
+        rf"Complexity–length tradeoff · {tsn}",
         fontsize=13,
         pad=12,
     )
@@ -742,7 +781,7 @@ def plot_choice_rates(
     ax.set_ylabel("Percent of decisive trials", fontsize=11)
     ax.set_ylim(0, 100)
     ax.set_title(
-        f"Did they prefer simpler or shorter? · TSN {tsn}", fontsize=13, pad=12
+        f"Did they prefer simpler or shorter? · {tsn}", fontsize=13, pad=12
     )
     ax.grid(True, axis="y", color="#eeeeee", linewidth=0.8)
     ax.set_axisbelow(True)
@@ -862,7 +901,7 @@ def plot_offered_pairs(
     ax.set_xlabel(xlabel, fontsize=11)
     ax.set_ylabel(r"$\Delta$ path length (moves)", fontsize=11)
     ax.set_title(
-        f"Change in path length by chosen complexity · TSN {tsn}",
+        f"Change in path length by chosen complexity · {tsn}",
         fontsize=13,
         pad=12,
     )
@@ -973,7 +1012,7 @@ def plot_mean_complexity_bars(
     ymax = max(m + e for m, e in zip(means, yerr))
     ax.set_ylim(0, ymax * 1.25 + 0.05)
     ax.set_title(
-        f"Mean chosen vs unchosen complexity · TSN {tsn}",
+        f"Mean chosen vs unchosen complexity · {tsn}",
         fontsize=13,
         pad=12,
     )
@@ -1091,7 +1130,7 @@ def plot_pick_rt(
         bbox_to_anchor=(0.5, 1.04),
         fontsize=9,
     )
-    fig.suptitle(f"Decision time vs option gap · TSN {tsn}", fontsize=13, y=1.10)
+    fig.suptitle(f"Decision time vs option gap · {tsn}", fontsize=13, y=1.10)
     fig.text(
         0.5,
         0.01,
@@ -1133,22 +1172,43 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Complexity encoding for the primary figures (default: ego)",
     )
     parser.add_argument(
+        "--cohort",
+        action="store_true",
+        help="Pool all completed path-choice-v1 pilots (≥30 choice trials)",
+    )
+    parser.add_argument(
+        "--label",
+        default=None,
+        help="Figure subtitle (default: Pilot · N players for --cohort, else participant id)",
+    )
+    parser.add_argument(
         "--all-figures",
         action="store_true",
         help="Also write exploratory scatters (complexity, length, deltas, …)",
     )
     args = parser.parse_args(argv)
 
-    log_path = args.log or newest_path_choice_log(args.data_dir)
-    session = json.loads(log_path.read_text(encoding="utf-8"))
-    rows = trial_complexity_rows(session)
-    if not rows:
-        raise SystemExit(f"No choosable trials in {log_path}")
+    if args.cohort and args.log is not None:
+        raise SystemExit("Use either --cohort or --log, not both")
 
-    tsn = session.get("participant_index") or session.get("participantIndex")
-    score = session.get("score")
-    print(f"log={log_path.name}")
-    print(f"participant={tsn}  score={score}  n_choice_trials={len(rows)}")
+    if args.cohort:
+        rows, participants = cohort_path_choice_rows(args.data_dir)
+        label = args.label or f"Pilot · {len(participants)} players"
+        stem = "path-choice-complexity-pilot"
+        print(f"cohort players={len(participants)}  n_choice_trials={len(rows)}")
+        print("participants=" + ", ".join(participants))
+    else:
+        log_path = args.log or newest_path_choice_log(args.data_dir)
+        session = json.loads(log_path.read_text(encoding="utf-8"))
+        rows = trial_complexity_rows(session)
+        if not rows:
+            raise SystemExit(f"No choosable trials in {log_path}")
+        participant = session.get("participant_index") or session.get("participantIndex")
+        score = session.get("score")
+        label = args.label or str(participant)
+        stem = f"path-choice-complexity-{participant}"
+        print(f"log={log_path.name}")
+        print(f"participant={participant}  score={score}  n_choice_trials={len(rows)}")
 
     mean_chosen_allo = sum(float(r["chosen_allo_nats"]) for r in rows) / len(rows)
     mean_chosen_ego = sum(float(r["chosen_ego_nats"]) for r in rows) / len(rows)
@@ -1160,7 +1220,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"unchosen allo={mean_unchosen_allo:.4f} ego={mean_unchosen_ego:.4f}"
     )
 
-    stem = f"path-choice-complexity-{tsn}"
     csv_path = args.out_dir / f"{stem}.csv"
     write_csv(rows, csv_path)
     print(f"wrote {csv_path}")
@@ -1169,7 +1228,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     plot_choice_rates(
         rows,
         encoding=args.encoding,
-        tsn=tsn,
+        tsn=label,
         out=rates_png,
     )
     print(f"wrote {rates_png}")
@@ -1178,7 +1237,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     plot_mean_complexity_bars(
         rows,
         encoding=args.encoding,
-        tsn=tsn,
+        tsn=label,
         out=mean_bars_png,
     )
     print(f"wrote {mean_bars_png}")
@@ -1187,7 +1246,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     plot_offered_pairs(
         rows,
         encoding=args.encoding,
-        tsn=tsn,
+        tsn=label,
         out=offered_png,
     )
     print(f"wrote {offered_png}")
@@ -1208,7 +1267,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             cy,
             xlabel=rf"Unchosen {enc} $I(S;A)$ (nats)",
             ylabel=rf"Chosen {enc} $I(S;A)$ (nats)",
-            title=rf"Policy complexity $I(S;A)$ · TSN {tsn}",
+            title=rf"Policy complexity $I(S;A)$ · {label}",
             out=complexity_png,
             trial_types=trial_types,
             above_label="Chose more complex",
@@ -1222,7 +1281,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             [float(r["chosen_len"]) for r in rows],
             xlabel="Unchosen path length (moves)",
             ylabel="Chosen path length (moves)",
-            title=f"Path length · TSN {tsn}",
+            title=f"Path length · {label}",
             out=length_png,
             trial_types=trial_types,
             discrete=True,
@@ -1235,7 +1294,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         plot_difference_scores(
             rows,
             encoding=args.encoding,
-            tsn=tsn,
+            tsn=label,
             out=deltas_png,
         )
         print(f"wrote {deltas_png}")
@@ -1244,7 +1303,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         plot_tradeoff_plane(
             rows,
             encoding=args.encoding,
-            tsn=tsn,
+            tsn=label,
             out=tradeoff_png,
         )
         print(f"wrote {tradeoff_png}")
@@ -1253,7 +1312,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         plot_pick_rt(
             rows,
             encoding=args.encoding,
-            tsn=tsn,
+            tsn=label,
             out=rt_png,
         )
         print(f"wrote {rt_png}")
