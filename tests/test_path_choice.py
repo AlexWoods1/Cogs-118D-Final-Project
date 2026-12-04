@@ -21,6 +21,7 @@ from path_choice_cohort import (  # noqa: E402
 )
 from maze_pilot.path_choice import (  # noqa: E402
     choice_rates,
+    expand_trial,
     is_path_choice_session,
     session_score,
     trial_points,
@@ -82,18 +83,43 @@ def _session(*, score: float | None = 20, trials: list[dict] | None = None) -> d
 
 def test_is_path_choice_session_detects_version_and_fields() -> None:
     assert is_path_choice_session(_session())
+    assert is_path_choice_session({"task_version": "path-choice-v1", "trials": []})
     assert is_path_choice_session({"trials": [_trial()]})
+    assert is_path_choice_session(
+        {"trials": [{"a_dirs": "RR", "b_dirs": "DD", "choice": "A"}]}
+    )
     assert not is_path_choice_session(
         {"trials": [{"path": [[0, 5], [1, 5]], "routeChoice": "learned"}]}
     )
+    assert not is_path_choice_session({"trials": "bad"})
+    assert not is_path_choice_session({"trials": [None, "x"]})
 
 
 def test_session_score_prefers_top_level_then_last_trial() -> None:
     assert session_score(_session(score=42)) == 42.0
+    assert session_score(_session(score="15")) == 15.0
     bare = _session(score=None)
     bare.pop("score", None)
     assert session_score(bare) == 20.0
+    assert session_score({"score": "", "trials": []}) == 0.0
+    assert session_score({"score": {"bad": True}, "trials": []}) == 0.0
     assert session_score({"trials": []}) == 0.0
+    assert (
+        session_score(
+            {
+                "score": "",
+                "trials": [
+                    {
+                        "a_complexity": 1,
+                        "points": 1,
+                        "chose_simpler": True,
+                        "total_points": 9,
+                    }
+                ],
+            }
+        )
+        == 9.0
+    )
 
 
 def test_trial_points_and_choice_rates() -> None:
@@ -101,12 +127,91 @@ def test_trial_points_and_choice_rates() -> None:
         _trial(chose_simpler=True, chose_shorter=False, exact=True, points=10),
         _trial(chose_simpler=False, chose_shorter=True, exact=False, points=0),
         _trial(chose_simpler="", chose_shorter="", exact=True, points=5),
+        _trial(
+            chose_simpler="true",
+            chose_shorter="1",
+            chose_target="True",
+            exact="true",
+            points="7",
+        ),
     ]
     assert trial_points(trials[0]) == 10.0
+    assert trial_points(trials[3]) == 7.0
+    assert trial_points({"points": {"x": 1}}) == 0.0
+    compact = {
+        "a_dirs": "RR",
+        "b_dirs": "DDD",
+        "choice": "A",
+        "outcome": "reached",
+        "actions": "PA@10 R@20 R@30",
+        "target": "A",
+    }
+    assert trial_points(compact) == 10.0
     rates = choice_rates(trials)
-    assert rates["chose_simpler"] == pytest.approx(0.5)
-    assert rates["chose_shorter"] == pytest.approx(0.5)
-    assert rates["exact"] == pytest.approx(2 / 3)
+    assert rates["chose_simpler"] == pytest.approx(2 / 3)
+    assert rates["chose_shorter"] == pytest.approx(2 / 3)
+    assert rates["chose_target"] == pytest.approx(1.0)
+    assert rates["exact"] == pytest.approx(0.75)
+    assert choice_rates([]) == {
+        "chose_simpler": None,
+        "chose_shorter": None,
+        "chose_target": None,
+        "exact": None,
+    }
+
+
+def test_expand_handles_ties_none_choice_and_move_cost() -> None:
+    tied = expand_trial(
+        {
+            "trial": 1,
+            "trial_type": "random",
+            "a_dirs": "RR",
+            "b_dirs": "DD",
+            "target": "B",
+            "choice": "none",
+            "outcome": "gave-up",
+            "actions": "",
+        }
+    )
+    assert tied["shorter"] == "equal"
+    assert tied["simpler"] == "equal"
+    assert tied["chose_shorter"] == ""
+    assert tied["chose_simpler"] == ""
+    assert tied["chose_target"] == ""
+    assert tied["exact"] is False
+    assert tied["points"] == 0.0
+
+    costly = expand_trial(
+        {
+            "trial": 2,
+            "a_dirs": "RRR",
+            "b_dirs": "D",
+            "target": "A",
+            "choice": "A",
+            "outcome": "reached",
+            "actions": "PA@5 R@10 R@15 R@20",
+            "deadline_ms": 4000,
+            "initial_choice": "B",
+            "undos": 2,
+            "switches": 1,
+            "invalid_presses": 3,
+        },
+        reward=10,
+        move_cost=1,
+        prior_points=4,
+    )
+    assert costly["exact"] is True
+    assert costly["points"] == 7.0
+    assert costly["total_points"] == 11.0
+    assert costly["deadline_ms"] == 4000
+    assert costly["initial_choice"] == "B"
+    assert costly["target_length"] == "longer"
+    assert costly["pick_rt"] == 5
+    assert costly["total_rt"] == 20
+    assert (
+        expand_trial({"a_dirs": "R", "choice": "A", "actions": "PA@x"})["pick_rt"] == ""
+    )
+    assert expand_trial({"a_dirs": "R", "choice": "A", "actions": ""})["total_rt"] == ""
 
 
 def test_cohort_trial_rows_include_session_score() -> None:

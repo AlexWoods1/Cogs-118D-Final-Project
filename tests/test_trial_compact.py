@@ -13,6 +13,7 @@ from maze_pilot.path_choice import (  # noqa: E402
     compact_trial,
     expand_trial,
     expand_trials,
+    session_score,
 )
 
 
@@ -105,9 +106,51 @@ def test_expand_trials_accumulates_score() -> None:
                 "actions": "PB@100",
                 "timestamp": "t2",
             },
+            "skip-me",
         ],
     }
     rows = expand_trials(session)
+    assert len(rows) == 2
+    assert rows[0]["flash_ms"] == 3000
+    assert rows[0]["participant"] == "200000001"
     assert rows[0]["total_points"] == 10
     assert rows[1]["points"] == 0
     assert rows[1]["total_points"] == 10
+    assert session_score(session) == 10.0
+    assert expand_trials({"trials": "nope"}) == []
+    assert expand_trials({"trials": None}) == []
+
+
+def test_compact_keeps_nonzero_meta_and_round_trips() -> None:
+    full = expand_trial(
+        {
+            "trial": 3,
+            "trial_type": "conflict",
+            "a_start": "0,0",
+            "a_dirs": "RUR",
+            "b_start": "1,0",
+            "b_dirs": "DDDD",
+            "target": "A",
+            "choice": "A",
+            "initial_choice": "B",
+            "outcome": "reached",
+            "actions": "PA@40 R@80 U@120 R@160",
+            "timestamp": "t3",
+            "undos": 1,
+            "switches": 2,
+            "invalid_presses": 0,
+            "deadline_ms": 3500,
+        }
+    )
+    slim = compact_trial(full)
+    assert slim["initial_choice"] == "B"
+    assert slim["undos"] == 1
+    assert slim["switches"] == 2
+    assert "invalid_presses" not in slim
+    assert slim["deadline_ms"] == 3500
+    again = expand_trial(slim, prior_points=5)
+    assert again["exact"] is True
+    assert again["chose_shorter"] is True
+    assert again["total_points"] == 15.0
+    # Already-expanded rows pass through unchanged.
+    assert expand_trial(full)["points"] == full["points"]
