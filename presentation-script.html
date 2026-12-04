@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Presentation Script: Shorter or Simpler?</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --text: #1f2328;
+    --muted: #59636e;
+    --border: #d1d9e0;
+    --head: #f6f8fa;
+    --cue: #8250df;
+    --short: #4a8fe0;
+    --long: #ee8352;
+    --grid: #e4e8ec;
+    --axis: #b9bfa9;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #15181c;
+      --text: #e6e8eb;
+      --muted: #9aa3ad;
+      --border: #343a42;
+      --head: #1e2329;
+      --cue: #c4a5ff;
+      --short: #5fa0ef;
+      --long: #f19166;
+      --grid: #2c3238;
+      --axis: #6b7280;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 17px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  main { max-width: 780px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 4px; }
+  .byline { color: var(--muted); margin: 0 0 28px; }
+  h2 {
+    font-size: 1.35rem;
+    margin: 44px 0 10px;
+    padding-top: 18px;
+    border-top: 1px solid var(--border);
+  }
+  h3.slide {
+    font-size: 1rem;
+    margin: 26px 0 6px;
+    text-transform: none;
+  }
+  p { margin: 0 0 12px; }
+  .lead { color: var(--muted); }
+  .cue { color: var(--cue); font-style: italic; }
+  .note { color: var(--muted); font-size: 0.95rem; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 14px 0 18px;
+    font-size: 0.93rem;
+    break-inside: avoid;
+  }
+  th, td {
+    text-align: left;
+    vertical-align: top;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+  }
+  th { background: var(--head); }
+  .table-wrap { overflow-x: auto; }
+  ul.checks { list-style: none; padding-left: 0; }
+  ul.checks li { margin: 6px 0; display: flex; gap: 10px; align-items: flex-start; }
+  ul.checks input { margin-top: 6px; flex: none; }
+  ol li, ul li { margin: 6px 0; }
+  figure { margin: 18px 0; }
+  figure svg { width: 100%; height: auto; display: block; }
+  figcaption { color: var(--muted); font-size: 0.9rem; margin-top: 6px; }
+  .svg-ink { fill: var(--text); }
+  .svg-quiet { fill: var(--muted); }
+  .svg-box { fill: none; stroke: var(--axis); stroke-width: 1.25; }
+  .svg-arrow { fill: none; stroke: var(--axis); stroke-width: 1.25; }
+  .svg-head { fill: var(--axis); }
+  .svg-cell { fill: none; stroke: var(--grid); stroke-width: 1; }
+  .svg-short { fill: var(--short); stroke: var(--short); stroke-width: 1; }
+  .svg-long { fill: var(--long); stroke: var(--long); stroke-width: 1; }
+  @media print {
+    body { font-size: 12pt; }
+    main { max-width: none; padding: 0; }
+    h2 { break-after: avoid; }
+    h3.slide { break-after: avoid; }
+  }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Presentation Script: Shorter or Simpler?</h1>
+<p class="byline">COGS 118D Final Project · Alex Woods, Gary Gao, Yadushan Thillainathan · pilot: 3 players, 90 trials · egocentric I(S;A) · as of Dec 3, 2026</p>
+
+<h2>At a glance</h2>
+<p>One script of about 9.5 minutes works for both the project expo tomorrow (Dec 4) and the recorded video (due Dec 7, 11:59 pm, 10 minutes max). Each person speaks for about 3 minutes. It uses slides 1–12 only (see the fixes below).</p>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Part</th><th>Speaker</th><th>Slides</th><th>Clock</th><th>Length</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Alex</td><td>1–4: title, main point, question, background</td><td>0:00–3:20</td><td>~460 words</td></tr>
+<tr><td>2</td><td>Gary</td><td>5–8: one trial, measures, our data, results charts</td><td>3:20–6:25</td><td>~430 words</td></tr>
+<tr><td>3</td><td>Yadushan</td><td>8 (what it means), then 9–12: AI use, what we learned, next step, play</td><td>6:25–9:40</td><td>~460 words</td></tr>
+</tbody>
+</table>
+</div>
+<p>The speaker split follows the name order on the title slide; swap parts freely. Lines in <span class="cue">[square brackets]</span> are stage cues or blanks to fill in, not spoken text. At a steady 140 words a minute the whole script runs about 9:40. If a run-through goes past 9:45, cut the Codex crash sentence on slide 9 and the Lancia sentence on slide 4, which saves about 20 seconds.</p>
+<p><strong>Rubric check for rehearsal</strong> (10 points; the point values come from the grey footers on the slides and the course template):</p>
+<ul class="checks">
+<li><input type="checkbox"><span>Main finding said within the first minute, by Alex on slide 2, about 25 seconds in (Slides and delivery, 1 pt)</span></li>
+<li><input type="checkbox"><span>Question, why it matters, and both costs explained with one example, by Alex on slides 3–4 (Question, 1.5 pts)</span></li>
+<li><input type="checkbox"><span>Trial structure, the one factor that varies, and how each measure is computed, by Gary on slides 5–6 (Approach, 2 pts)</span></li>
+<li><input type="checkbox"><span>Proof the game works, using data from our own play, by Gary on slide 7 (Validation, 2 pts)</span></li>
+<li><input type="checkbox"><span>Results with competing explanations: Gary reads the slide 8 charts, then Yadushan interprets them (Results and interpretation, 2.5 pts)</span></li>
+<li><input type="checkbox"><span>Exactly how we used AI, what we learned, and one concrete next step, by Yadushan on slides 9–11 (Limitations and next steps, 1 pt)</span></li>
+</ul>
+<p><strong>Expo vs. video.</strong> At the expo, give the full script if you get a slot, or the 3-minute cut further down if visitors drop by. Keep the game open on a laptop so people can play it. For the video, record after the slide fixes are in, and stay under 10 minutes.</p>
+
+<h2>Fix before you present</h2>
+<p>Only pages 1–12 of the 21-page PDF describe the current study. The rest would contradict the talk, so fixes 1–3 matter most for tomorrow.</p>
+<ol>
+<li><strong>Delete pages 13–21.</strong> They come from earlier designs: the landmark and beacon maze (pages 14 and 18–21), the learned-path test (pages 15–17), and a broken copy of the question slide with overlapping text (page 13). Page 14 states a different finding (“People stop following an unreliable beacon”), and pages 18 and 20 still show template placeholders.</li>
+<li><strong>Retitle slide 1.</strong> “Relying on learned paths” describes the old learned-path design. Suggested title: “Shorter or simpler? How people pick a path they have to remember.”</li>
+<li><strong>Use egocentric numbers only.</strong> Cohort means: chosen 0.70 vs unchosen 0.76 (Δ −0.065). Shorter 67% (60/90); simpler 54% (49/90). Conflict shorter 25/45; standard both-better 28/45; exact 84/90.</li>
+<li><strong>No TSN on slides.</strong> Charts and talk say “Pilot · 3 players” (or “3 players, 90 trials”), never participant IDs.</li>
+<li><strong>Remove the grey “Rubric · …” lines</strong> at the bottom of slides 2–11. The course template says to delete them before presenting.</li>
+<li><strong>Fix typos</strong> on slide 4 (“Both shares”, “cost 1.01 nats to memorized”, “furtheraway”) and slide 9 (“Ai”).</li>
+</ol>
+
+<h2>Part 1 · Alex (slides 1–4, about 3:20)</h2>
+<p class="lead">Alex states the finding about 25 seconds in and sets up the two mental costs. From here on the script uses two names only: the <strong>shorter</strong> path and the <strong>simpler</strong> path (the one with the lower memory cost).</p>
+
+<h3 class="slide">Slide 1 · Title</h3>
+<p>Hi everyone, we're Alex, Gary, and Yadushan. Our question is simple: if you have to pick a path and then remember it, do you take the shorter path, or the simpler one, the one that's easier to remember?</p>
+
+<h3 class="slide">Slide 2 · Main point</h3>
+<p>Here's our answer up front. Three of us played 30 trials each as a pilot — 90 trials total. The shorter path was picked 67 percent of the time, and the simpler path 54 percent, using egocentric memory cost. On the trials where you can't have both, because the shorter path has more turns, the shorter path still won 25 of 45 times. With three players, none of this is a final answer. But the game works end to end and records every choice, so it's ready for more players.</p>
+
+<h3 class="slide">Slide 3 · Question</h3>
+<p>So: shorter, or simpler? Why does that matter? Think about a map app. It usually suggests the fastest route. But the fastest route might snake through side streets with eight turns, while a slightly longer route with two turns is much easier to follow. If people prefer routes they can remember, apps could offer them. And for cognitive science, it's a clean way to see how limited memory shapes everyday choices.</p>
+
+<h3 class="slide">Slide 4 · Background</h3>
+<p>We build on two mental costs from class.</p>
+<p>The first is policy complexity. Think of it as memory cost: how much you need to remember to follow a route. A path that only goes straight costs nothing, because the rule is just "keep going." The more a path mixes straights, lefts, and rights, the more there is to remember. Formally, that's I of S and A, measured in nats. We score it egocentrically — left and right relative to where you're facing.</p>
+<p>The second is computational complexity. Think of it as planning cost: the work of finding the route in the first place, like searching for a shortcut or comparing options.</p>
+<p>The two can pull apart. Take two routes with the same start, goal, and length. A staircase that zigzags at every step costs about one nat to memorize. An L-shape, straight, one turn, straight, costs less than half that. If someone hands you the staircase, there's nothing to plan, but it's hard to remember. If you work out the L-shape yourself, it takes some planning, but it's easy to remember.</p>
+<p>Two papers shaped our idea. In 2024, Lai and Gershman showed that people will give up some reward to keep their decision rules simple. We test the same kind of trade, with path length in place of reward. In 2023, Lancia and colleagues had people learn a route through a virtual maze, and found that the more steps a shortcut saved, the further people strayed from the route they knew.</p>
+<p>In our task, both routes are handed to you, so there's nothing to search for. That lets us focus on one trade-off: shorter versus simpler. Gary will show you how it works.</p>
+<p class="note"><em>Why it's worded this way:</em> memory cost is not a turn count. It depends on how mixed the moves are, so the script says "mixes straights, lefts, and rights." Prof. Lai co-wrote the policy-compression papers, so this is the line most likely to be checked.</p>
+
+<h2>Part 2 · Gary (slides 5–8, about 3:05)</h2>
+<p class="lead">Gary covers the Approach and Validation points: what one trial looks like, the one factor that varies, how each measure is computed, and proof the game works. He then reads out the results charts and hands the interpretation to Yadushan.</p>
+
+<h3 class="slide">Slide 5 · Experiment information</h3>
+<p>Thanks, Alex. Here's one trial. Two paths flash on a six-by-six grid for just under three seconds. Each runs from a star to a square, and the two never touch. Then the paths vanish for one second, so you're working from memory, not from the split-second snapshot an image leaves behind. Then you pick one path and trace it from memory.</p>
+<p>Half the trials are standard trials, like this one. <span class="cue">[Point at the grid.]</span> The straight path on the right is both shorter and simpler, so it wins on both counts. The other half are conflict trials, where you can't have both: one path is at least two tiles shorter, and the other has at least two fewer turns. Those are the trials where you have to decide what matters more.</p>
+
+<h3 class="slide">Slide 6 · The task</h3>
+<p>So the one thing we vary on purpose is the trial type: standard or conflict, half and half. Within those rules, the paths are generated fresh every trial, three to nine tiles long.</p>
+<p>For each path we record three things: its length in tiles, its number of turns, and its memory cost, which comes from its mix of straight, left, and right moves.</p>
+<p>A correct trace earns 10 points; a miss or giving up earns zero. Both paths pay the same, so what matters is which one you think you can trace correctly: fewer tiles, or fewer turns to hold in your head.</p>
+<p>Our main measure is the choice, scored two ways: did you pick the shorter path, and did you pick the one with the lower memory cost? Ties are left out.</p>
+
+<h3 class="slide">Slide 7 · Our data</h3>
+<p>To test the task, three of us played 30 trials each — 90 trials total. Every trial is logged: both paths, which one was picked, and the timing. We add length, turns, and egocentric memory cost afterward. The trace was correct on 84 of 90 trials, so it's hard but doable.</p>
+<p>We also tuned the timing. With a four-second flash there wasn't much pressure, so we cut it to 2.75 seconds and added the one-second pause. We stopped there, because any faster and you couldn't take in both paths.</p>
+
+<h3 class="slide">Slide 8 · Results, first half</h3>
+<p>Start with the chart on the right. The shorter path was picked 67 percent of the time, and the simpler path 54 percent — that's egocentric complexity. The dashed line is 50 percent, a coin flip. Shorter is clearer; simpler is still near chance.</p>
+<p>On the left, the path picked had a slightly lower memory cost on average: 0.70 versus 0.76 nats, a gap of about 0.065. Yadushan will tell you what we make of it.</p>
+<p class="note"><em>If asked about the error bars:</em> say "95 percent intervals," not "Wilson." The fact-checker found that the drawn bars match a different interval method than the chart's footnote names. Check the plotting code before the video.</p>
+
+<h2>Part 3 · Yadushan (slide 8 second half, slides 9–12, about 3:15)</h2>
+<p class="lead">Yadushan interprets the results with competing explanations (the 2.5-point Results item), then covers AI use, what we learned, and one next step.</p>
+
+<h3 class="slide">Slide 8 · Results, second half</h3>
+<p>Thanks, Gary. Three ways to read this. Story one: people mostly avoid extra steps, so on conflict trials they pick the shorter path — that happened 25 of 45 times. Story two: people mostly avoid memory load. Story three: with under three seconds to look, people may not fully compare and just trace whichever path they caught. On standard trials, where one path wins on both counts, players picked that path 28 of 45 times — helpful, but not automatic. More players will tell these stories apart.</p>
+
+<h3 class="slide">Slide 9 · How we used AI</h3>
+<p>Here's exactly how we used AI. We used Claude to revise our research question. We started by asking whether people use landmarks to simplify their choices, but Claude's suggested trial designs were too simple, and the landmarks didn't add much. After feedback, we pivoted to a new question.</p>
+<p>We used Codex to build the first pilot. It stopped at a single hard-coded trial with no visuals, and its testing tool filled about 10 gigabytes of cache and crashed one of our computers.</p>
+<p>We used Cursor to fix that code and make the pivot. Cursor was disorganized, but it wrote far better code than Codex.</p>
+<p>Every AI change had to pass automatic checks: a code formatter, our tests, and mutation testing, which deliberately breaks the code to make sure the tests notice. AI code also lived on its own branches, named with "AI," so it stayed separate from ours.</p>
+
+<h3 class="slide">Slide 10 · How we used AI, part 2</h3>
+<p>For the version you can play today, Claude made a mock-up of the page layout. We used Cursor to turn it into the live site, which we rewrote in TypeScript, and to update the database, clean up the code, and redesign the site. We also used Claude to help draft and fact-check this talk. <span class="cue">[If true, add: "and to write the analysis code behind our charts."]</span></p>
+
+<h3 class="slide">Slide 11 · What we learned and next steps</h3>
+<p>What did we learn? Our three players leaned toward shorter paths more than simpler ones, so the bigger lesson is that "easier" isn't one thing. You can count steps, count turns, or compute memory cost. And memory cost changes depending on whether you describe moves relative to where you're facing, like left and right, or by map direction, like north and east. These measures don't always agree, so we want to find out which one people actually use.</p>
+<p>Our next step: have classmates play the game and tell us how hard it is and what broke. Then we'll use their choices on conflict trials to test which measure best predicts the path people pick.</p>
+
+<h3 class="slide">Slide 12 · Play the game</h3>
+<p>You can try it yourself: scan the QR code, and the link is on the slide too. Classmates, every game you play gives us more data. Thanks for listening, and we're happy to take questions.</p>
+<p class="note"><em>For the video:</em> say "the link is on screen" and drop the "Classmates" line if the video might be shared beyond the class. The project guide says to check with the instructor before collecting data from anyone outside it.</p>
+<p class="note"><em>About the AI disclosure:</em> the course allows AI on projects with disclosure, but the talk has to show your own understanding. Rehearse until you can say each part in your own words rather than reading it, and keep the line about using Claude for this talk.</p>
+
+<h2>Expo version: 3 minutes and likely questions</h2>
+<p>If visitors drop by in small groups instead of watching a full talk, one person gives this 3-minute version (about 330 words) while another runs the game on a laptop. Test the QR code on a phone before the expo.</p>
+<p><strong>Slide 2.</strong> Our question: if you have to pick a path and then remember it, do you take the shorter one or the simpler one? In a 90-trial pilot across three players, the shorter path was picked 67 percent of the time and the simpler path 54 percent. Still preliminary, but the game works.</p>
+<p><strong>Slide 4.</strong> We're looking at two mental costs. Memory cost is how much you have to remember to follow a route. A straight line costs nothing, and the more a path mixes lefts, rights, and straights, the more it costs. Planning cost is the work of finding the route. A zigzag staircase and an L-shape can be the same length, but the staircase is more than twice as costly to remember.</p>
+<p><strong>Slide 5.</strong> In our game, two paths flash for under three seconds and vanish for a second. Then you pick one and trace it from memory. On half the trials, the shorter path is also simpler. On the other half you can't have both: one path is shorter, the other has fewer turns. So you have to choose between fewer steps and less to remember.</p>
+<p><strong>Slide 8.</strong> Across three players, shorter wins more clearly (67%); simpler is closer to chance (54%).</p>
+<p><strong>Slides 11–12.</strong> Next, we're getting classmates to play, so we can see which kind of "easy" people actually go for: fewer steps, fewer turns, or less to remember. Want to try? Scan the code.</p>
+<p><strong>Likely questions</strong></p>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Question</th><th>Short answer</th><th>Who</th></tr></thead>
+<tbody>
+<tr><td>What is policy complexity, in one line?</td><td>How much you have to remember to follow a path. A path that only goes straight costs zero; the more it mixes straight, left, and right moves, the higher the cost.</td><td>Alex</td></tr>
+<tr><td>Why does this matter outside a lab?</td><td>Map apps optimize for time. If people prefer routes they can remember, an app could offer a slightly longer route with fewer turns.</td><td>Alex</td></tr>
+<tr><td>Where is planning cost in your task?</td><td>It's small: both paths are handed to you, so there's no route to search for, only two to compare. A version where players find their own route through a maze would bring planning back.</td><td>Alex</td></tr>
+<tr><td>Why under three seconds?</td><td>At four seconds there wasn't much pressure. We stopped at 2.75 seconds so players could still see both paths.</td><td>Gary</td></tr>
+<tr><td>Both paths pay 10 points, so why would length matter?</td><td>Points only reward a correct trace, so the incentive is to pick the path you're most likely to trace correctly: fewer tiles, or fewer turns to hold in mind.</td><td>Gary</td></tr>
+<tr><td>Isn't a longer path also harder to remember?</td><td>It can be. Conflict trials keep both gaps at two or more, tiles one way and turns the other, and testing which measure best predicts choices is our next step.</td><td>Gary</td></tr>
+<tr><td>Is one player enough?</td><td>No. The pilot shows the game works and records what we need. Conclusions need more players.</td><td>Gary</td></tr>
+<tr><td>What result would show memory cost wins?</td><td>On conflict trials, people picking the longer, simpler path more often than a coin flip would.</td><td>Yadushan</td></tr>
+<tr><td>How did you check the AI's code?</td><td>Every AI change ran through a formatter, our tests, and mutation testing, and it lived on separate "AI" branches.</td><td>Yadushan</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>Slide complexity check</h2>
+<p>Yes, the deck is too technical, mostly on slides 4, 5, 8, 9 and 11. They rely on notation like I(S;A), nats, subscript inequalities, "egocentric" and "Wilson CI" without a plain explanation or a picture, and the same grid screenshot appears three times (slides 5–7). Most fixes are rewording and relabeling: about 1 hour before the expo and 2 more before the video.</p>
+<p><strong>One rule for every slide:</strong> use the same plain words throughout: <em>shorter</em> and <em>simpler</em> path, <em>memory cost</em> and <em>planning cost</em>, <em>standard</em> and <em>conflict</em> trial. Keep the formal terms (I(S;A), nats, egocentric) in small footnotes, so Prof. Lai can see you know them, and make every title a takeaway sentence, as the course template asks.</p>
+<p><strong>Tonight, before the expo (about 1 hour)</strong></p>
+<ul class="checks">
+<li><input type="checkbox"><span>Fixes 1–7 from "Fix before you present" above (delete pages 13–21, retitle slide 1, remove the rubric footers and the TSN)</span></li>
+<li><input type="checkbox"><span>Rewrite slide 2 in plain numbers and drop the I(S;A) bullet, which also removes the 0.57/0.61 clash</span></li>
+<li><input type="checkbox"><span>Slide 8: relabel the charts in plain words and add two lines naming the competing stories</span></li>
+<li><input type="checkbox"><span>Paste in the new takeaway titles from the table below</span></li>
+</ul>
+<p><strong>Before the video, Dec 7 (about 2 hours)</strong></p>
+<ul class="checks">
+<li><input type="checkbox"><span>Rebuild slide 4 as two boxes (memory cost vs. planning cost) above a drawn L-shape and staircase</span></li>
+<li><input type="checkbox"><span>Replace the rules on slide 5 with the trial timeline and example grids (drawing below), and add a measures table to slide 6</span></li>
+<li><input type="checkbox"><span>Turn slide 7 into evidence the game works, with a screenshot of a few data rows instead of the third copy of the grid</span></li>
+<li><input type="checkbox"><span>Merge slides 9 and 10 into one AI table; rewrite slide 11 in plain words</span></li>
+<li><input type="checkbox"><span>Regenerate the slide 8 charts with the new labels, then rehearse to about 9.5 minutes</span></li>
+</ul>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Slide</th><th>What's too technical</th><th>Change</th><th>New title</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Old-design title; "Option 3B: Policy compression"</td><td>New title. Change the subtitle to "COGS 118D Final Project · Fall 2026". Move the grid screenshot here as the opening picture.</td><td>Would you take a longer path if it were easier to remember?</td></tr>
+<tr><td>2</td><td>I(S;A), Δ, mixed encodings</td><td>Four bullets: picked shorter 67% (60/90); picked simpler 54% (49/90) egocentric; conflict shorter 25/45; 3 players / 90 trials, still preliminary.</td><td>Our 90-trial pilot leaned toward shorter paths, with a milder lean toward simpler ones</td></tr>
+<tr><td>3</td><td>Title hides the contrast ("simpler" and "easier to remember" mean the same thing)</td><td>Add: "Shorter = fewer steps. Simpler = less to remember. When they disagree, which wins?" Keep the map-app example.</td><td>Do people prefer shorter paths or simpler ones?</td></tr>
+<tr><td>4</td><td>Wall of text; I(S;A), nats; broken sentence</td><td>Two boxes, memory cost vs. planning cost, above small L-shape and staircase grids labeled 0.45 and 1.01. Cut the citations to one line.</td><td>Remembering a route and finding a route are two different mental costs</td></tr>
+<tr><td>5</td><td>Subscript inequalities; milliseconds</td><td>Swap the rules for the timeline and the standard vs. conflict grids below. Label the current grid "Standard trial".</td><td>On half the trials, the shorter path is harder to remember</td></tr>
+<tr><td>6</td><td>Vague rather than technical: never names the factor or says how measures are computed</td><td>Add one line, "What we vary: trial type, standard or conflict, 50/50". Add a table: length = tiles; turns = changes of direction; memory cost = how mixed the straight, left, and right moves are (all straight = 0); score = +10 if correct, else 0.</td><td>We score every path by its length, its turns, and how much there is to remember</td></tr>
+<tr><td>7</td><td>"Post hoc", "database", "iconic memory"; title left over from an old design</td><td>Three bullets: 3 players × 30 trials; each trial saves both paths, the pick, and the timing; exact 84/90; timing tuned from 4 s to 2.75 s plus a 1 s pause.</td><td>We played 90 trials across 3 players and the game recorded every choice</td></tr>
+<tr><td>8</td><td>I(S;A) axis, "Wilson CI", "decisive trials", student ID</td><td>Use egocentric charts titled "Pilot · 3 players". Bars: simpler 54%, shorter 67%. Left chart: mean chosen 0.70 vs unchosen 0.76.</td><td>One pilot cohort picked the shorter path 67% of the time and the simpler path 54%</td></tr>
+<tr><td>9</td><td>"cicd", "linting", "mutmut", "wsl caches", "oom"</td><td>One table: tool, what we used it for, what went wrong or how we checked it. Keep the chat links; put the tool names in a footnote.</td><td>We used AI to sharpen our question and build the game, and checked its code with automatic tests</td></tr>
+<tr><td>10</td><td>"HTML facing artifact"</td><td>Fold into slide 9's table, adding a row for Claude helping draft this talk, then delete the slide.</td><td>(merged into 9)</td></tr>
+<tr><td>11</td><td>"# Actions", "Egocentric/Allocentric Complexity"; title overclaims</td><td>List the four measures plainly: steps; turns; memory cost from left/right moves; memory cost from map directions. State the one next step from the script.</td><td>Our biggest lesson: an "easier" path can mean fewer steps, fewer turns, or less to remember</td></tr>
+<tr><td>12</td><td>Already plain</td><td>Retitle. Check the QR code on a phone, and add a small copy to slide 6 for expo visitors.</td><td>Try the task yourself: scan to play</td></tr>
+</tbody>
+</table>
+</div>
+<p><strong>Mock-up for slide 5.</strong> Rebuild this layout in your slide tool in place of the inequality rules. The grids are drawn examples that follow the slide's rules. A real screenshot of a conflict trial from the game works even better.</p>
+<figure>
+<svg viewBox="0 0 760 400" role="img" aria-label="Each trial: two paths flash, vanish, then you trace one from memory" font-size="13" font-family="inherit">
+<defs><marker id="trial-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="svg-head"/></marker></defs>
+<text x="24" y="34" class="svg-ink" font-size="15" font-weight="600">Each trial: two paths flash, vanish, then you trace one from memory</text>
+<path d="M174 94H201" class="svg-arrow" marker-end="url(#trial-arrow)"/>
+<path d="M353 94H380" class="svg-arrow" marker-end="url(#trial-arrow)"/>
+<path d="M532 94H559" class="svg-arrow" marker-end="url(#trial-arrow)"/>
+<rect x="24" y="64" width="150" height="60" rx="8" class="svg-box"/>
+<text x="99" y="88" class="svg-ink" font-weight="600" text-anchor="middle">Both paths flash</text>
+<text x="99" y="108" class="svg-quiet" font-size="11.5" text-anchor="middle">2.75 seconds</text>
+<rect x="203" y="64" width="150" height="60" rx="8" class="svg-box"/>
+<text x="278" y="88" class="svg-ink" font-weight="600" text-anchor="middle">Paths vanish</text>
+<text x="278" y="108" class="svg-quiet" font-size="11.5" text-anchor="middle">1 second</text>
+<rect x="382" y="64" width="150" height="60" rx="8" class="svg-box"/>
+<text x="457" y="88" class="svg-ink" font-weight="600" text-anchor="middle">Pick one path</text>
+<text x="457" y="108" class="svg-quiet" font-size="11.5" text-anchor="middle">shorter or simpler?</text>
+<rect x="561" y="64" width="150" height="60" rx="8" class="svg-box"/>
+<text x="636" y="88" class="svg-ink" font-weight="600" text-anchor="middle">Trace from memory</text>
+<text x="636" y="108" class="svg-quiet" font-size="11.5" text-anchor="middle">+10 if correct</text>
+<rect x="24" y="156" width="336" height="188" rx="8" class="svg-box"/>
+<text x="40" y="180" class="svg-ink" font-weight="600">Standard trial (half of trials)</text>
+<rect x="40" y="196" width="20" height="20" rx="4" class="svg-long"/><rect x="62" y="196" width="20" height="20" rx="4" class="svg-cell"/><rect x="84" y="196" width="20" height="20" rx="4" class="svg-cell"/><rect x="106" y="196" width="20" height="20" rx="4" class="svg-cell"/><rect x="128" y="196" width="20" height="20" rx="4" class="svg-cell"/><rect x="150" y="196" width="20" height="20" rx="4" class="svg-cell"/><rect x="40" y="218" width="20" height="20" rx="4" class="svg-long"/><rect x="62" y="218" width="20" height="20" rx="4" class="svg-cell"/><rect x="84" y="218" width="20" height="20" rx="4" class="svg-cell"/><rect x="106" y="218" width="20" height="20" rx="4" class="svg-cell"/><rect x="128" y="218" width="20" height="20" rx="4" class="svg-cell"/><rect x="150" y="218" width="20" height="20" rx="4" class="svg-short"/><rect x="40" y="240" width="20" height="20" rx="4" class="svg-long"/><rect x="62" y="240" width="20" height="20" rx="4" class="svg-long"/><rect x="84" y="240" width="20" height="20" rx="4" class="svg-long"/><rect x="106" y="240" width="20" height="20" rx="4" class="svg-cell"/><rect x="128" y="240" width="20" height="20" rx="4" class="svg-cell"/><rect x="150" y="240" width="20" height="20" rx="4" class="svg-short"/><rect x="40" y="262" width="20" height="20" rx="4" class="svg-cell"/><rect x="62" y="262" width="20" height="20" rx="4" class="svg-cell"/><rect x="84" y="262" width="20" height="20" rx="4" class="svg-long"/><rect x="106" y="262" width="20" height="20" rx="4" class="svg-cell"/><rect x="128" y="262" width="20" height="20" rx="4" class="svg-cell"/><rect x="150" y="262" width="20" height="20" rx="4" class="svg-short"/><rect x="40" y="284" width="20" height="20" rx="4" class="svg-cell"/><rect x="62" y="284" width="20" height="20" rx="4" class="svg-cell"/><rect x="84" y="284" width="20" height="20" rx="4" class="svg-long"/><rect x="106" y="284" width="20" height="20" rx="4" class="svg-long"/><rect x="128" y="284" width="20" height="20" rx="4" class="svg-cell"/><rect x="150" y="284" width="20" height="20" rx="4" class="svg-short"/><rect x="40" y="306" width="20" height="20" rx="4" class="svg-cell"/><rect x="62" y="306" width="20" height="20" rx="4" class="svg-cell"/><rect x="84" y="306" width="20" height="20" rx="4" class="svg-cell"/><rect x="106" y="306" width="20" height="20" rx="4" class="svg-cell"/><rect x="128" y="306" width="20" height="20" rx="4" class="svg-cell"/><rect x="150" y="306" width="20" height="20" rx="4" class="svg-cell"/>
+<text x="188" y="216" class="svg-ink" font-size="11.5">The shorter path also</text>
+<text x="188" y="232" class="svg-ink" font-size="11.5">has fewer turns.</text>
+<text x="188" y="264" class="svg-quiet" font-size="11.5">Better on both counts,</text>
+<text x="188" y="280" class="svg-quiet" font-size="11.5">so it is an easy call.</text>
+<rect x="400" y="156" width="336" height="188" rx="8" class="svg-box"/>
+<text x="416" y="180" class="svg-ink" font-weight="600">Conflict trial (half of trials)</text>
+<rect x="416" y="196" width="20" height="20" rx="4" class="svg-cell"/><rect x="438" y="196" width="20" height="20" rx="4" class="svg-cell"/><rect x="460" y="196" width="20" height="20" rx="4" class="svg-cell"/><rect x="482" y="196" width="20" height="20" rx="4" class="svg-short"/><rect x="504" y="196" width="20" height="20" rx="4" class="svg-short"/><rect x="526" y="196" width="20" height="20" rx="4" class="svg-cell"/><rect x="416" y="218" width="20" height="20" rx="4" class="svg-long"/><rect x="438" y="218" width="20" height="20" rx="4" class="svg-cell"/><rect x="460" y="218" width="20" height="20" rx="4" class="svg-cell"/><rect x="482" y="218" width="20" height="20" rx="4" class="svg-cell"/><rect x="504" y="218" width="20" height="20" rx="4" class="svg-short"/><rect x="526" y="218" width="20" height="20" rx="4" class="svg-short"/><rect x="416" y="240" width="20" height="20" rx="4" class="svg-long"/><rect x="438" y="240" width="20" height="20" rx="4" class="svg-cell"/><rect x="460" y="240" width="20" height="20" rx="4" class="svg-cell"/><rect x="482" y="240" width="20" height="20" rx="4" class="svg-cell"/><rect x="504" y="240" width="20" height="20" rx="4" class="svg-cell"/><rect x="526" y="240" width="20" height="20" rx="4" class="svg-short"/><rect x="416" y="262" width="20" height="20" rx="4" class="svg-long"/><rect x="438" y="262" width="20" height="20" rx="4" class="svg-cell"/><rect x="460" y="262" width="20" height="20" rx="4" class="svg-cell"/><rect x="482" y="262" width="20" height="20" rx="4" class="svg-cell"/><rect x="504" y="262" width="20" height="20" rx="4" class="svg-cell"/><rect x="526" y="262" width="20" height="20" rx="4" class="svg-cell"/><rect x="416" y="284" width="20" height="20" rx="4" class="svg-long"/><rect x="438" y="284" width="20" height="20" rx="4" class="svg-cell"/><rect x="460" y="284" width="20" height="20" rx="4" class="svg-cell"/><rect x="482" y="284" width="20" height="20" rx="4" class="svg-cell"/><rect x="504" y="284" width="20" height="20" rx="4" class="svg-cell"/><rect x="526" y="284" width="20" height="20" rx="4" class="svg-cell"/><rect x="416" y="306" width="20" height="20" rx="4" class="svg-long"/><rect x="438" y="306" width="20" height="20" rx="4" class="svg-long"/><rect x="460" y="306" width="20" height="20" rx="4" class="svg-long"/><rect x="482" y="306" width="20" height="20" rx="4" class="svg-cell"/><rect x="504" y="306" width="20" height="20" rx="4" class="svg-cell"/><rect x="526" y="306" width="20" height="20" rx="4" class="svg-cell"/>
+<text x="564" y="216" class="svg-ink" font-size="11.5">One path is 2+ tiles</text>
+<text x="564" y="232" class="svg-ink" font-size="11.5">shorter; the other has</text>
+<text x="564" y="248" class="svg-ink" font-size="11.5">2+ fewer turns.</text>
+<text x="564" y="280" class="svg-quiet" font-size="11.5">Fewer steps or less to</text>
+<text x="564" y="296" class="svg-quiet" font-size="11.5">remember: you choose.</text>
+<rect x="24" y="362" width="14" height="14" rx="3" class="svg-short"/><text x="46" y="373" class="svg-ink" font-size="11.5">Shorter path</text>
+<rect x="140" y="362" width="14" height="14" rx="3" class="svg-long"/><text x="162" y="373" class="svg-ink" font-size="11.5">Longer path</text>
+<text x="260" y="373" class="svg-quiet" font-size="11.5">Example grids that follow the slide 5 rules</text>
+</svg>
+<figcaption>Slide 5 mock-up · one trial and the two trial types</figcaption>
+</figure>
+
+</main>
+</body>
+</html>
